@@ -1,0 +1,56 @@
+find_package(OpenSSL REQUIRED)
+find_library(ARGON2_LIBRARY NAMES argon2 REQUIRED)
+find_path(ARGON2_INCLUDE_DIR argon2.h REQUIRED)
+
+set(ERP_WARNINGS -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wno-sign-conversion)
+
+# Business rules with no web or database dependency, so they are unit-testable in isolation.
+add_library(erp_core STATIC
+  src/core/config.cc
+  src/core/password.cc
+  src/core/permissions.cc
+  src/core/tokens.cc
+  src/core/validation.cc)
+target_include_directories(erp_core PUBLIC src ${ARGON2_INCLUDE_DIR})
+target_link_libraries(erp_core PUBLIC OpenSSL::Crypto ${ARGON2_LIBRARY})
+target_compile_options(erp_core PRIVATE ${ERP_WARNINGS})
+
+find_package(Drogon CONFIG REQUIRED)
+
+add_executable(erp-server
+  src/main.cc
+  src/http/admin_controller.cc
+  src/http/api.cc
+  src/http/audit.cc
+  src/http/auth.cc
+  src/http/auth_controller.cc
+  src/http/settings.cc
+  src/http/users_controller.cc)
+find_package(PostgreSQL REQUIRED)
+target_link_libraries(erp-server PRIVATE erp_core Drogon::Drogon PostgreSQL::PostgreSQL)
+target_compile_options(erp-server PRIVATE -Wall -Wextra)
+install(TARGETS erp-server RUNTIME DESTINATION bin)
+
+if(ERP_BUILD_TESTS)
+  # Prefer an installed GoogleTest (apt: libgtest-dev); download it only when missing.
+  find_package(GTest CONFIG QUIET)
+  if(NOT GTest_FOUND)
+    include(FetchContent)
+    FetchContent_Declare(googletest
+      URL https://github.com/google/googletest/archive/refs/tags/v1.15.2.tar.gz
+      DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+    set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
+    FetchContent_MakeAvailable(googletest)
+  endif()
+
+  enable_testing()
+  add_executable(erp_core_tests
+    tests/permissions_test.cc
+    tests/password_test.cc
+    tests/tokens_test.cc
+    tests/validation_test.cc
+    tests/config_test.cc)
+  target_link_libraries(erp_core_tests PRIVATE erp_core GTest::gtest_main)
+  include(GoogleTest)
+  gtest_discover_tests(erp_core_tests)
+endif()

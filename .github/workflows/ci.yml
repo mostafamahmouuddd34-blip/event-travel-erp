@@ -1,0 +1,113 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  DROGON_VERSION: v1.9.10
+
+jobs:
+  build-and-test:
+    name: Build and test (${{ matrix.variant }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [release, sanitizers]
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: erp
+          POSTGRES_USER: erp
+          POSTGRES_PASSWORD: ci-password
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U erp -d erp" --health-interval 5s
+          --health-timeout 5s --health-retries 20
+    env:
+      ERP_DB_HOST: 127.0.0.1
+      ERP_DB_PORT: "5432"
+      ERP_DB_NAME: erp
+      ERP_DB_USER: erp
+      ERP_DB_PASSWORD: ci-password
+      ERP_HTTP_PORT: "8080"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake libjsoncpp-dev uuid-dev zlib1g-dev libssl-dev \
+            libpq-dev libbrotli-dev libargon2-dev libgtest-dev postgresql-client jq
+
+      - name: Cache Drogon
+        id: drogon-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/drogon
+          key: drogon-${{ env.DROGON_VERSION }}-ubuntu-24.04
+
+      - name: Build Drogon
+        if: steps.drogon-cache.outputs.cache-hit != 'true'
+        run: |
+          git clone --depth 1 --branch "$DROGON_VERSION" --recurse-submodules \
+            --shallow-submodules https://github.com/drogonframework/drogon /tmp/drogon
+          cmake -S /tmp/drogon -B /tmp/drogon/build -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX="$HOME/drogon" -DBUILD_EXAMPLES=OFF -DBUILD_CTL=OFF \
+            -DBUILD_ORM=ON -DBUILD_POSTGRESQL=ON -DBUILD_MYSQL=OFF -DBUILD_SQLITE=OFF \
+            -DBUILD_REDIS=OFF -DBUILD_TESTING=OFF
+          cmake --build /tmp/drogon/build -j"$(nproc)"
+          cmake --install /tmp/drogon/build
+
+      - name: Configure
+        run: |
+          SAN=OFF; TYPE=Release
+          if [ "${{ matrix.variant }}" = "sanitizers" ]; then SAN=ON; TYPE=Debug; fi
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=$TYPE -DERP_SANITIZE=$SAN \
+            -DCMAKE_PREFIX_PATH="$HOME/drogon"
+
+      - name: Build
+        run: cmake --build build -j"$(nproc)"
+
+      - name: Unit tests
+        run: ctest --test-dir build --output-on-failure --no-tests=error
+
+      - name: Apply migrations twice (must be idempotent)
+        run: |
+          ./tools/migrate.sh
+          ./tools/migrate.sh
+
+      - name: Create owner account
+        env:
+          ERP_ADMIN_PASSWORD: ci-owner-password
+        run: ./build/server/erp-server create-admin owner@ci.test "CI Owner"
+
+      - name: API tests
+        run: |
+          ./build/server/erp-server > server.log 2>&1 &
+          for i in $(seq 1 30); do curl -fs localhost:8080/api/v1/health && break; sleep 1; done
+          BASE_URL=http://localhost:8080 OWNER_EMAIL=owner@ci.test \
+            OWNER_PASSWORD=ci-owner-password ./tools/api_smoke_test.sh
+          kill -INT %1
+          sleep 2
+
+      - name: Check server log for sanitizer reports
+        if: always()
+        run: |
+          tail -n 50 server.log || true
+          if grep -E "AddressSanitizer|runtime error:|LeakSanitizer" server.log; then exit 1; fi
+
+  docker-image:
+    name: Docker image builds
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -f docker/Dockerfile -t event-travel-erp:ci .
