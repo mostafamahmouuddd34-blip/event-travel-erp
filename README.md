@@ -85,4 +85,4 @@ BASE_URL=http://localhost:8080 OWNER_EMAIL=you@agency.com OWNER_PASSWORD=... too
 
 Run the server behind a TLS-terminating proxy or load balancer; it does not serve HTTPS itself.
 
-See [docs/api.md](docs/api.md) for the endpoints.
+Further reading: [API reference](docs/api.md) · [Architecture](docs/architecture.md) · [Database](docs/database.md)

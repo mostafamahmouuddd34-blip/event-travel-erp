@@ -159,6 +159,22 @@ int main(int argc, char *argv[]) {
     installErrorHandling();
     installSecurityHeaders();
 
+    // Housekeeping: drop sessions that expired or were revoked more than 7 days ago.
+    drogon::app().registerBeginningAdvice([] {
+        drogon::app().getLoop()->runEvery(3600.0, [] {
+            drogon::app().getDbClient()->execSqlAsync(
+                "DELETE FROM sessions WHERE COALESCE(revoked_at, expires_at) < now() - interval '7 days'",
+                [](const drogon::orm::Result &r) {
+                    if (r.affectedRows() > 0) {
+                        LOG_INFO << "Removed " << r.affectedRows() << " old sessions";
+                    }
+                },
+                [](const drogon::orm::DrogonDbException &e) {
+                    LOG_WARN << "Session cleanup failed: " << e.base().what();
+                });
+        });
+    });
+
     LOG_INFO << "erp-server listening on " << cfg.httpHost << ":" << cfg.httpPort;
     drogon::app()
         .setLogLevel(trantor::Logger::kInfo)
