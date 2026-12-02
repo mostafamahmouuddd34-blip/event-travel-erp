@@ -55,19 +55,37 @@ void installErrorHandling() {
                                    "Something went wrong"));
         });
 
-    drogon::app().setCustomErrorHandler([](drogon::HttpStatusCode code, const drogon::HttpRequestPtr &) {
-        return erp::http::errorResponse(code, code == drogon::k404NotFound ? "not_found" : "error",
-                                        code == drogon::k404NotFound ? "No such endpoint"
-                                                                     : "Request failed");
-    });
+    drogon::app().setCustomErrorHandler(
+        [](drogon::HttpStatusCode code, const drogon::HttpRequestPtr &req) {
+            // Single-page app: any unknown GET outside /api is a client-side route, so it gets
+            // index.html and the browser router takes over.
+            const auto &web = erp::http::settings().webRoot;
+            if (code == drogon::k404NotFound && req && req->method() == drogon::Get &&
+                !web.empty() && req->path().rfind("/api/", 0) != 0) {
+                auto resp = drogon::HttpResponse::newFileResponse(web + "/index.html");
+                resp->addHeader("Cache-Control", "no-cache");
+                return resp;
+            }
+            return erp::http::errorResponse(code,
+                                            code == drogon::k404NotFound ? "not_found" : "error",
+                                            code == drogon::k404NotFound ? "No such endpoint"
+                                                                         : "Request failed");
+        });
 }
 
 void installSecurityHeaders() {
-    drogon::app().registerPostHandlingAdvice(
-        [](const drogon::HttpRequestPtr &, const drogon::HttpResponsePtr &resp) {
+    drogon::app().registerPreSendingAdvice(
+        [](const drogon::HttpRequestPtr &req, const drogon::HttpResponsePtr &resp) {
             resp->addHeader("X-Content-Type-Options", "nosniff");
             resp->addHeader("X-Frame-Options", "DENY");
             resp->addHeader("Referrer-Policy", "no-referrer");
+            if (req->path().rfind("/api/", 0) != 0) {
+                resp->addHeader("Content-Security-Policy",
+                                "default-src 'self'; img-src 'self' data:; style-src 'self'; "
+                                "style-src-attr 'unsafe-inline'; "
+                                "script-src 'self'; connect-src 'self'; frame-ancestors 'none'; "
+                                "base-uri 'none'; form-action 'self'");
+            }
         });
 }
 
@@ -174,6 +192,12 @@ int main(int argc, char *argv[]) {
                 });
         });
     });
+
+    if (!cfg.webRoot.empty()) {
+        drogon::app().setDocumentRoot(cfg.webRoot);
+        drogon::app().setStaticFilesCacheTime(3600);
+        LOG_INFO << "Serving web app from " << cfg.webRoot;
+    }
 
     LOG_INFO << "erp-server listening on " << cfg.httpHost << ":" << cfg.httpPort;
     drogon::app()

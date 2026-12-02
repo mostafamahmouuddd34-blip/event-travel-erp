@@ -129,6 +129,20 @@ check "audit records create, updates and login" \
 check "audit keeps before and after" '([.data[] | select(.action == "user.update")][-1].before.full_name == "سارة أحمد")'
 check "audit never stores password hashes" '([.. | objects | has("password_hash")] | any) | not'
 
+call GET /api/v1/dashboard "$OWNER";          expect "owner dashboard" 200
+check "owner dashboard has people, roles, security" '.people.scope == "all" and (.roles | length) == 11 and .security.scope == "all"'
+call GET /api/v1/dashboard "$EXE";            expect "deactivated executive cannot load dashboard" 401
+call POST /api/v1/users "$OWNER" "{\"email\":\"plain.$RUN_ID@agency.test\",\"full_name\":\"Plain User\",\"password\":\"$PW\",\"roles\":[\"operations_agent\"]}"
+expect "create operations agent" 201
+PLAIN="$(login "plain.$RUN_ID@agency.test" "$PW")"
+call GET /api/v1/dashboard "$PLAIN";          expect "operations agent dashboard" 200
+check "no people, roles or security sections without permission" '(has("people") or has("roles") or has("security") or has("recent_activity")) | not'
+check "access lists bookings with all scope" '.access.bookings == "all"'
+call PATCH /api/v1/auth/me "$PLAIN" '{"locale":"ar","full_name":"مستخدم عادي"}'
+expect "update own profile" 200
+check "profile saved" '.locale == "ar" and .full_name == "مستخدم عادي"'
+call PATCH /api/v1/auth/me "$PLAIN" '{"locale":"fr"}'; expect "unsupported locale rejected" 400
+
 call POST /api/v1/auth/logout "$MGR";          expect "logout" 204
 call GET /api/v1/auth/me "$MGR";               expect "logged-out token rejected" 401
 

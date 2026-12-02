@@ -17,6 +17,8 @@ struct Config {
     unsigned short httpPort = 8080;
     size_t threads = 0;  // 0 = one per CPU core
 
+    std::string webRoot;  // folder with the built web app; empty = API only
+
     int sessionHours = 12;
     int maxFailedLogins = 5;
     int lockoutMinutes = 15;

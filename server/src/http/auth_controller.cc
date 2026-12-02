@@ -126,6 +126,43 @@ drogon::Task<drogon::HttpResponsePtr> AuthController::me(drogon::HttpRequestPtr 
     co_return jsonResponse(out);
 }
 
+// Self-service profile: display name and interface language.
+drogon::Task<drogon::HttpResponsePtr> AuthController::updateMe(drogon::HttpRequestPtr req) {
+    const auto ctx = co_await requireUser(req);
+    const auto &body = requireJsonBody(req);
+    const auto fullName = optString(body, "full_name");
+    const auto locale = optString(body, "locale");
+    if (fullName && core::trim(*fullName).empty()) {
+        throw ApiError::badRequest("invalid_field", "full_name cannot be empty");
+    }
+    if (locale && !core::isSupportedLocale(*locale)) {
+        throw ApiError::badRequest("invalid_locale", "Locale must be en or ar");
+    }
+
+    auto db = drogon::app().getDbClient();
+    auto tx = TxGuard(co_await db->newTransactionCoro());
+    const auto updated = co_await tx->execSqlCoro(
+        "UPDATE users SET full_name = COALESCE(NULLIF($2, ''), full_name), "
+        "  locale = COALESCE(NULLIF($3, ''), locale), updated_at = now() "
+        "WHERE id = $1::uuid RETURNING full_name, locale",
+        ctx->userId, fullName ? core::trim(*fullName) : std::string(), locale.value_or(""));
+    Json::Value before;
+    before["full_name"] = ctx->fullName;
+    before["locale"] = ctx->locale;
+    Json::Value after;
+    after["full_name"] = updated[0]["full_name"].as<std::string>();
+    after["locale"] = updated[0]["locale"].as<std::string>();
+    co_await writeAudit(tx.get(), {.actorUserId = ctx->userId,
+                                   .action = "user.update_profile",
+                                   .entityType = "user",
+                                   .entityId = ctx->userId,
+                                   .before = before,
+                                   .after = after,
+                                   .ip = clientIp(req)});
+    co_await tx.commit();
+    co_return jsonResponse(after);
+}
+
 drogon::Task<drogon::HttpResponsePtr> AuthController::changePassword(drogon::HttpRequestPtr req) {
     const auto ctx = co_await requireUser(req);
     const auto &body = requireJsonBody(req);

@@ -60,6 +60,12 @@ Roles and their grants are data (`roles`, `role_permissions`), so new roles need
 5. Screens under `web/src/modules/<module>/`, guarded by the same permission keys.
 6. Document the endpoints in `docs/api.md`.
 
+## Web app
+
+React 18 + TypeScript, built with Vite, in `web/`. See [web.md](web.md). It calls only the
+`/api/v1` endpoints, keeps no business rules of its own beyond hiding what the user cannot use,
+and every permission it checks is checked again by the server.
+
 ## Background work
 
 Periodic jobs run on the server's event loop (`runEvery`). Today: hourly removal of sessions that
