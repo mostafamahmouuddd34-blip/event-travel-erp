@@ -247,3 +247,67 @@ input:disabled { background: var(--surface-2); color: var(--text-muted); }
 .login-card { inline-size: min(420px, 100%); display: grid; gap: 0.85rem; padding: 2rem; }
 .login-card h1 { margin-block-start: 0.75rem; }
 .login-card p { margin: 0; }
+
+/* Phase 2: sales screens */
+textarea {
+  font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--border);
+  border-radius: 8px; padding: 0.5rem 0.65rem; inline-size: 100%; resize: vertical;
+}
+.inline-check { align-items: center; white-space: nowrap; }
+.inline-check input { margin-block-start: 0; }
+.action-row { display: inline-flex; gap: 0.4rem; align-items: center; }
+.action-row.wrap { flex-wrap: wrap; }
+.breadcrumb { margin: 0 0 0.5rem; font-size: 0.9rem; }
+.breadcrumb a { text-decoration: none; }
+html[dir="rtl"] .breadcrumb a { display: inline-block; }
+.detail-grid { grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); }
+@media (max-width: 960px) { .detail-grid { grid-template-columns: 1fr; } }
+.facts { display: grid; grid-template-columns: max-content 1fr; gap: 0.45rem 1rem; margin: 0; }
+.facts dt { color: var(--text-muted); font-size: 0.88rem; }
+.facts dd { margin: 0; min-inline-size: 0; overflow-wrap: anywhere; }
+.ltr-value { text-align: start; }
+html[dir="rtl"] .ltr-value { text-align: right; }
+.notes { white-space: pre-wrap; background: var(--surface-2); border-radius: 8px; padding: 0.6rem 0.8rem; margin: 0.85rem 0 0; }
+.contact-links { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+.text-warn { color: var(--warn); font-weight: 600; }
+
+/* Activity timeline */
+.timeline-form { padding-block-end: 1rem; margin-block-end: 1rem; border-block-end: 1px solid var(--border); }
+.timeline { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.25rem; }
+.timeline li { display: grid; grid-template-columns: 1.75rem 1fr auto; gap: 0.6rem; align-items: start; padding: 0.55rem 0.4rem; border-radius: 8px; }
+.timeline li.timeline-open { background: var(--primary-soft); }
+.timeline-icon { inline-size: 1.75rem; block-size: 1.75rem; display: grid; place-items: center; border-radius: 50%; background: var(--surface-2); border: 1px solid var(--border); font-size: 0.9rem; }
+.timeline-head { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
+.timeline-text { margin: 0.2rem 0; white-space: pre-wrap; }
+
+/* Pipeline board */
+.board { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(230px, 1fr); gap: 0.85rem; overflow-x: auto; padding-block-end: 0.25rem; }
+.board-column { background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 0.7rem; min-block-size: 12rem; }
+.board-column-header { display: grid; gap: 0.1rem; margin-block-end: 0.6rem; padding-block-end: 0.5rem; border-block-end: 3px solid var(--primary); }
+.board-won .board-column-header { border-color: var(--good); }
+.board-lost .board-column-header { border-color: var(--warn); }
+.board-column-header h2 { font-size: 0.95rem; }
+.board-cards { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+.deal-card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 0.6rem 0.7rem; display: grid; gap: 0.2rem; box-shadow: var(--shadow); }
+.deal-title { font-weight: 650; text-decoration: none; color: var(--text); }
+.deal-title:hover { color: var(--primary); text-decoration: underline; }
+.deal-meta { display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; font-variant-numeric: tabular-nums; }
+.deal-stage { margin-block-start: 0.35rem; min-block-size: 2rem; padding-block: 0.2rem; font-size: 0.85rem; }
+.board-empty { text-align: center; padding-block: 1rem; }
+.card .stats { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.card .stats .stat-value { font-size: 1.35rem; white-space: nowrap; }
+/* Each page is one block; space its header, notices and cards evenly. */
+.content > div { display: grid; gap: 1.25rem; align-content: start; min-inline-size: 0; }
+.content > div > .breadcrumb { margin: 0 0 -0.75rem; }
+
+/* Stage track on a deal */
+.stage-track { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.stage-step {
+  font: inherit; font-size: 0.88rem; font-weight: 600; padding: 0.45rem 0.9rem; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--border); background: var(--surface); color: var(--text-muted);
+}
+.stage-step:hover:not(:disabled) { border-color: var(--primary); color: var(--primary); }
+.stage-step.is-current { background: var(--primary); border-color: var(--primary); color: #fff; cursor: default; }
+.stage-step.stage-won.is-current { background: var(--good); border-color: var(--good); }
+.stage-step.stage-lost.is-current { background: var(--warn); border-color: var(--warn); }
+.stage-step:disabled:not(.is-current) { opacity: 0.6; cursor: wait; }

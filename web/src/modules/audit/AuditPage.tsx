@@ -37,7 +37,11 @@ export function AuditPage() {
             <option value="">
               {t("audit.entity_type")}: {t("common.all")}
             </option>
-            <option value="user">{t("audit.types.user")}</option>
+            {["user", "event", "lead", "company", "contact", "opportunity"].map((type) => (
+              <option key={type} value={type}>
+                {t(`audit.types.${type}`)}
+              </option>
+            ))}
           </select>
           <input
             aria-label={t("audit.entity_id")}

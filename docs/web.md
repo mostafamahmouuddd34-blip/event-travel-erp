@@ -11,7 +11,8 @@ web/src/auth/       AuthProvider (session, current user), RequireAuth guard, can
 web/src/i18n/       en.json, ar.json, language switching, date and number formatting
 web/src/layout/     app shell (sidebar, top bar), language toggle
 web/src/components/ shared UI: Card, Field, Dialog, Badge, Stat, error and notice messages
-web/src/modules/    one folder per area: dashboard, users, roles, audit, account
+web/src/modules/    one folder per area: dashboard, events, leads, crm, pipeline, activities,
+                    users, roles, audit, account (sales/ holds shared badges and pickers)
 web/e2e/            Playwright tests against the real server and database
 ```
 

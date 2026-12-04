@@ -93,6 +93,32 @@ export interface Dashboard {
     changes_24h: number;
   };
   recent_activity?: ActivityItem[];
+  leads?: {
+    scope: Scope;
+    open: number;
+    unassigned: number;
+    mine_open: number;
+    by_status: Record<string, number>;
+  };
+  pipeline?: {
+    scope: Scope;
+    open_count: number;
+    open_totals: Record<string, string>;
+    weighted_totals: Record<string, string>;
+    won_this_month_count: number;
+    won_this_month_totals: Record<string, string>;
+  };
+  tasks?: { open: number; overdue: number; due_soon: number; next: import("./sales").Activity[] };
+  upcoming_events?: {
+    id: string;
+    name: string;
+    city: string;
+    country: string;
+    start_date: string;
+    end_date: string;
+    status: import("./sales").EventStatus;
+    lead_count: number;
+  }[];
 }
 
 export interface ListResponse<T> {

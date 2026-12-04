@@ -82,3 +82,6 @@ document.
   move it to a worker pool if sign-in volume grows.
 - Drogon's pipelined PostgreSQL connection does not expose SQLSTATE codes, so constraint errors
   are recognised by PostgreSQL's message text (`server/src/main.cc`).
+- `erp-server` caches the files it serves from `ERP_WEB_ROOT`; restart it after replacing the web
+  build (deployments do this anyway by starting a new container).
+- Pipeline totals are kept per currency and never converted; exchange rates arrive with finance.

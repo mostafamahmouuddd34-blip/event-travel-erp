@@ -16,6 +16,9 @@ const apiErrorCodes = [
   "password_too_long", "unknown_role", "unknown_department", "unauthenticated",
   "invalid_credentials", "forbidden", "cannot_grant", "cannot_deactivate_self", "not_found",
   "already_exists", "account_locked", "invalid_locale", "invalid_reference",
+  // Phase 2: events, leads, CRM and pipeline
+  "invalid_dates", "reason_required", "use_convert", "lead_converted", "lead_disqualified",
+  "company_exists", "invalid_owner", "invalid_contact", "invalid_event", "too_long",
 ];
 
 const seededRoles = [

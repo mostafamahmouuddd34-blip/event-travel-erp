@@ -25,3 +25,46 @@ export function formatRelative(iso: string | null | undefined, lng: Locale, now 
 export function formatNumber(value: number, lng: Locale): string {
   return new Intl.NumberFormat(intlLocale(lng)).format(value);
 }
+
+// Calendar dates (YYYY-MM-DD) are shown as written, never shifted by the viewer's time zone.
+export function formatDate(date: string | null | undefined, lng: Locale): string {
+  if (!date) return "—";
+  const [y, m, d] = date.slice(0, 10).split("-").map(Number);
+  return new Intl.DateTimeFormat(intlLocale(lng), { dateStyle: "medium", timeZone: "UTC" }).format(
+    new Date(Date.UTC(y, m - 1, d)),
+  );
+}
+
+export function formatDateRange(start: string, end: string, lng: Locale): string {
+  return start === end ? formatDate(start, lng) : `${formatDate(start, lng)} – ${formatDate(end, lng)}`;
+}
+
+// Amounts arrive as exact decimal strings ("48000.00"); whole amounts are shown without cents.
+export function formatMoney(amount: string | null | undefined, currency: string, lng: Locale): string {
+  const value = Number(amount ?? 0);
+  try {
+    return new Intl.NumberFormat(intlLocale(lng), {
+      style: "currency",
+      currency,
+      maximumFractionDigits: Number.isInteger(value) ? 0 : 2,
+    }).format(value);
+  } catch {
+    return `${currency} ${amount ?? "0"}`;
+  }
+}
+
+// One line for totals kept per currency, e.g. "$48,000 · €12,500".
+export function formatTotals(totals: Record<string, string> | undefined, lng: Locale): string {
+  const entries = Object.entries(totals ?? {}).filter(([, v]) => Number(v) !== 0);
+  if (entries.length === 0) return formatMoney("0", "USD", lng);
+  return entries.map(([currency, v]) => formatMoney(v, currency, lng)).join(" · ");
+}
+
+export function countryName(code: string | null | undefined, lng: Locale): string {
+  if (!code) return "—";
+  try {
+    return new Intl.DisplayNames([lng], { type: "region" }).of(code) ?? code;
+  } catch {
+    return code;
+  }
+}
