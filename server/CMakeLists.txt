@@ -33,8 +33,12 @@ add_executable(erp-server
   src/http/crm_controller.cc
   src/http/dashboard_controller.cc
   src/http/events_controller.cc
+  src/http/hotels_controller.cc
   src/http/leads_controller.cc
   src/http/pipeline_controller.cc
+  src/http/pricing_controller.cc
+  src/http/pricing_queries.cc
+  src/http/quotes_controller.cc
   src/http/records.cc
   src/http/sales_queries.cc
   src/http/settings.cc

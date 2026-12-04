@@ -224,6 +224,128 @@ check "dashboard has sales sections" 'has("leads") and .pipeline.open_count == 1
 call GET "/api/v1/audit?entity_type=lead&entity_id=$LEAD_ID" "$OWNER"
 check "lead history is audited" '([.data[].action] | index("lead.convert") != null and index("lead.assign") != null and index("activity.create") != null)'
 
+# --- Phase 3: hotels, room blocks, pricing, quotes ----------------------------------------
+SO_ID="$(mkuser sourcing "Sourcing Officer $RUN_ID" '["sourcing_officer"]')"
+PA_ID="$(mkuser pricing "Pricing Analyst $RUN_ID" '["pricing_analyst"]')"
+FM_ID="$(mkuser finance "Finance Manager $RUN_ID" '["finance_manager"]')"
+SO="$(login "sourcing.$RUN_ID@agency.test" "$PW")"
+PA="$(login "pricing.$RUN_ID@agency.test" "$PW")"
+FM="$(login "finance.$RUN_ID@agency.test" "$PW")"
+
+call POST /api/v1/hotels "$S1" "{\"name\":\"Harbour View $RUN_ID\",\"city\":\"Dubai\",\"country\":\"AE\"}"
+expect "sales cannot add hotels" 403
+call POST /api/v1/hotels "$SO" "{\"name\":\"Harbour View $RUN_ID\",\"city\":\"Dubai\",\"country\":\"ae\",\"stars\":4}"
+expect "sourcing adds a hotel" 201
+check "hotel is active" '.active == true and .country == "AE" and .stars == 4'
+HOTEL_ID="$(jq -r .id <<<"$BODY")"
+call POST /api/v1/hotels "$SO" "{\"name\":\"HARBOUR VIEW $RUN_ID\",\"city\":\"dubai\",\"country\":\"AE\"}"
+expect "duplicate hotel in the same city" 409
+
+call POST /api/v1/events "$RS" "{\"name\":\"Draft Fair $RUN_ID\",\"city\":\"Riyadh\",\"country\":\"SA\",\"start_date\":\"2027-02-10\",\"end_date\":\"2027-02-12\"}"
+DRAFT_EV="$(jq -r .id <<<"$BODY")"
+BLOCK="{\"hotel_id\":\"$HOTEL_ID\",\"event_id\":\"$EV_ID\",\"room_type\":\"Deluxe double\",\"rooms\":100,\"check_in\":\"2027-01-24\",\"check_out\":\"2027-01-28\",\"net_rate\":\"180\",\"currency\":\"eur\",\"attrition_pct\":20,\"release_date\":\"2026-12-24\",\"status\":\"contracted\",\"breakfast\":true}"
+call POST /api/v1/room-blocks "$SO" "${BLOCK/$EV_ID/$DRAFT_EV}"; expect "no blocks for draft events" 400
+call POST /api/v1/room-blocks "$SO" "${BLOCK/2027-01-28/2027-01-24}"; expect "check-out after check-in" 400
+call POST /api/v1/room-blocks "$SO" "$BLOCK";  expect "sourcing contracts a room block" 201
+check "block pickup starts empty" '.nights == 4 and .sold == 0 and .at_risk == 80 and .exposure == "57600.00" and .net_rate == "180.00"'
+BLOCK_ID="$(jq -r .id <<<"$BODY")"
+call GET "/api/v1/room-blocks/$BLOCK_ID" "$S1"; expect "sales see the block" 200
+check "sales see list rate but not cost" '(has("net_rate") | not) and (has("exposure") | not) and .list_rate == "216.00"'
+
+call GET /api/v1/pricing "$S1";                expect "sales read pricing" 200
+check "default rule 20/10/5" '.default.markup_pct == "20.00" and .default.floor_pct == "10.00" and .default.discount_limit_pct == "5.00"'
+call PUT /api/v1/pricing/fx "$S1" '{"currency":"EUR","usd_rate":"1.1"}'; expect "sales cannot set rates" 403
+call PUT /api/v1/pricing/fx "$PA" '{"currency":"USD","usd_rate":"2"}';   expect "the base rate is fixed" 400
+call PUT /api/v1/pricing/fx "$PA" '{"currency":"EUR","usd_rate":"0"}';   expect "rate must be positive" 400
+
+call POST /api/v1/quotes "$S1" "{\"opportunity_id\":\"$OPP_ID\",\"currency\":\"USD\"}"
+expect "executive starts a quote" 201
+check "quote is a draft" '.status == "draft" and (.label | startswith("Q-")) and .total == "0.00" and (has("cost_total") | not)'
+Q_ID="$(jq -r .id <<<"$BODY")"
+# A made-up currency nobody has a rate for, so this holds on every run.
+NO_RATE="X$(tr '0-9' 'A-J' <<<"${RUN_ID: -2}")"
+call POST /api/v1/quotes "$S1" "{\"opportunity_id\":\"$OPP_ID\",\"currency\":\"$NO_RATE\"}"
+QX_ID="$(jq -r .id <<<"$BODY")"
+call POST "/api/v1/quotes/$QX_ID/lines" "$S1" "{\"kind\":\"room\",\"room_block_id\":\"$BLOCK_ID\",\"quantity\":40}"
+expect "no exchange rate, no room price" 400
+check "error says so" '.error.code == "fx_missing"'
+call PUT /api/v1/pricing/fx "$PA" '{"currency":"EUR","usd_rate":"1.1"}'; expect "pricing sets the EUR rate" 200
+call POST "/api/v1/quotes/$Q_ID/lines" "$S1" "{\"kind\":\"room\",\"room_block_id\":\"$BLOCK_ID\",\"quantity\":101}"
+expect "not more rooms than the block" 409
+call POST "/api/v1/quotes/$Q_ID/lines" "$S1" "{\"kind\":\"room\",\"room_block_id\":\"$BLOCK_ID\",\"quantity\":40}"
+expect "add 40 rooms" 201
+check "rooms priced from cost plus markup" '.lines[0].unit_price == "237.60" and .lines[0].nights == 4 and .lines[0].line_total == "38016.00" and (.lines[0] | has("unit_cost") | not)'
+call POST "/api/v1/quotes/$Q_ID/lines" "$S1" '{"kind":"transfer","description":"Airport transfer","quantity":2,"unit_price":"80"}'
+expect "a service needs its cost" 400
+call POST "/api/v1/quotes/$Q_ID/lines" "$S1" '{"kind":"transfer","description":"Airport transfer","quantity":2,"unit_price":"80","unit_cost":"50"}'
+expect "add transfers" 201
+check "subtotal adds up" '.subtotal == "38176.00" and .total == "38176.00" and .margin_band == "healthy"'
+call GET "/api/v1/quotes/$Q_ID" "$S2";         expect "colleague cannot see the quote" 404
+call GET "/api/v1/quotes/$Q_ID" "$FM";         expect "finance sees the quote" 200
+check "finance sees cost and margin" '.cost_total == "31780.00" and .margin == "6396.00" and .margin_pct == "16.75"'
+
+call PATCH "/api/v1/quotes/$Q_ID" "$S1" '{"discount_pct":"8"}'; expect "give 8% off" 200
+check "discount applied" '.discount_total == "3054.08" and .total == "35121.92" and .margin_band == "below_floor"'
+call POST "/api/v1/quotes/$Q_ID/send" "$S1";   expect "a draft cannot be sent" 409
+call POST "/api/v1/quotes/$Q_ID/submit" "$S1"; expect "submit" 200
+check "held for both approvals" '.status == "pending_approval" and .needs_discount_approval and .needs_floor_approval'
+call PATCH "/api/v1/quotes/$Q_ID" "$S1" '{"notes":"x"}'; expect "submitted quote is locked" 409
+call POST "/api/v1/quotes/$Q_ID/approve" "$S1"; expect "no approving your own quote" 403
+call POST "/api/v1/quotes/$Q_ID/approve" "$S2"; expect "colleague cannot approve" 404
+call POST "/api/v1/quotes/$Q_ID/approve" "$SM"; expect "manager approves the discount" 200
+check "still waiting for finance" '.status == "pending_approval" and .discount_approved_by.id != null and .floor_approved_by == null and .can_approve == false'
+call POST "/api/v1/quotes/$Q_ID/approve" "$SM"; expect "manager cannot approve the margin" 403
+call GET "/api/v1/quotes?status=pending_approval" "$FM"
+check "finance sees it waiting" "[.data[] | select(.id == \"$Q_ID\") | .can_approve] == [true]"
+call GET /api/v1/dashboard "$FM"
+check "finance dashboard counts it" '.quotes.waiting_for_me >= 1'
+call GET /api/v1/dashboard "$SM"
+check "manager has nothing left to approve on it" '.quotes.pending >= 1'
+call POST "/api/v1/quotes/$Q_ID/approve" "$FM"; expect "finance approves the margin" 200
+check "quote approved" '.status == "approved"'
+call POST "/api/v1/quotes/$Q_ID/send" "$S1";   expect "send to client" 200
+check "sent" '.status == "sent" and .sent_at != null'
+call POST "/api/v1/quotes/$Q_ID/decline" "$S1" '{}'; expect "decline needs a reason" 400
+call POST "/api/v1/quotes/$Q_ID/revise" "$S1"; expect "revise a sent quote" 201
+check "new version is a draft copy" '.version == 2 and .status == "draft" and (.lines | length) == 2 and .total == "35121.92"'
+Q2_ID="$(jq -r .id <<<"$BODY")"
+call GET "/api/v1/quotes/$Q_ID" "$S1"
+check "old version superseded" '.status == "superseded"'
+call PATCH "/api/v1/quotes/$Q2_ID" "$S1" '{"discount_pct":"5"}'; expect "lower the discount" 200
+call POST "/api/v1/quotes/$Q2_ID/submit" "$S1"; expect "resubmit" 200
+check "within the rules: approved at once" '.status == "approved" and (.needs_discount_approval | not) and (.needs_floor_approval | not)'
+call POST "/api/v1/quotes/$Q2_ID/send" "$S1";  expect "send version 2" 200
+call POST "/api/v1/quotes/$Q2_ID/accept" "$S1"; expect "client accepts" 200
+check "accepted" '.status == "accepted" and .decided_at != null'
+call GET "/api/v1/opportunities/$OPP_ID" "$S1"
+check "deal won at the quote total" '.stage == "won" and .estimated_value == "36267.20" and .currency == "USD"'
+call GET "/api/v1/room-blocks/$BLOCK_ID" "$SO"
+check "rooms sold and exposure down" '.sold == 40 and .available == 60 and .at_risk == 40 and .exposure == "28800.00"'
+call PATCH "/api/v1/room-blocks/$BLOCK_ID" "$SO" '{"rooms":30}';      expect "cannot cut below rooms sold" 409
+call PATCH "/api/v1/room-blocks/$BLOCK_ID" "$SO" '{"currency":"USD"}'; expect "block in use keeps its currency" 409
+call PATCH "/api/v1/room-blocks/$BLOCK_ID" "$SO" '{"rooms":120}';     expect "add rooms to the block" 200
+call POST /api/v1/quotes "$S1" "{\"opportunity_id\":\"$OPP_ID\"}";    expect "no new quotes on a won deal" 409
+call POST "/api/v1/quotes/$Q2_ID/revise" "$S1"; expect "accepted quote cannot be revised" 409
+
+call PUT /api/v1/pricing/rules "$S1" "{\"event_id\":\"$EV_ID\",\"markup_pct\":\"25\",\"floor_pct\":\"12\",\"discount_limit_pct\":\"3\"}"
+expect "sales cannot change rules" 403
+call PUT /api/v1/pricing/rules "$PA" '{"markup_pct":"25","floor_pct":"100","discount_limit_pct":"3"}'
+expect "floor must stay below 100%" 400
+call PUT /api/v1/pricing/rules "$PA" "{\"event_id\":\"$EV_ID\",\"markup_pct\":\"25\",\"floor_pct\":\"12\",\"discount_limit_pct\":\"3\"}"
+expect "pricing sets an event rule" 200
+check "event rule listed" "[.events[] | select(.event.id == \"$EV_ID\") | .markup_pct] == [\"25.00\"]"
+call GET "/api/v1/room-blocks/$BLOCK_ID" "$S1"
+check "list rate follows the event rule" '.list_rate == "225.00"'
+call DELETE "/api/v1/pricing/rules/$EV_ID" "$PA"; expect "remove the event rule" 200
+call GET "/api/v1/quotes?opportunity_id=$OPP_ID" "$SM"; expect "manager lists the deal's quotes" 200
+check "all three quotes listed, the others superseded" '(.data | length) == 3 and ([.data[] | select(.status == "accepted")] | length) == 1'
+call GET /api/v1/dashboard "$SO"
+check "sourcing dashboard shows inventory and exposure" '.inventory.rooms >= 120 and .inventory.sold >= 40 and (.inventory.exposure_totals | has("EUR"))'
+call GET /api/v1/dashboard "$S1"
+check "sales dashboard hides exposure" '(.inventory | has("exposure_totals") | not) and .quotes.accepted_this_month >= 1'
+call GET "/api/v1/audit?entity_type=quote&entity_id=$Q_ID" "$OWNER"
+check "approvals are audited" '([.data[].action] | index("quote.approve_partial") != null and index("quote.approve") != null and index("quote.submit") != null)'
+
 call POST /api/v1/auth/logout "$MGR";          expect "logout" 204
 call GET /api/v1/auth/me "$MGR";               expect "logged-out token rejected" 401
 

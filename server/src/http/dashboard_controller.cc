@@ -4,6 +4,7 @@
 #include "core/sales.h"
 #include "http/auth.h"
 #include "http/records.h"
+#include "http/pricing_queries.h"
 #include "http/sales_queries.h"
 
 namespace erp::http {
@@ -283,6 +284,86 @@ drogon::Task<drogon::HttpResponsePtr> DashboardController::get(drogon::HttpReque
             "ORDER BY e.start_date LIMIT 5",
             std::string(core::sales::seesDraftEvents(ctx->permissions) ? "true" : "false"));
         out["upcoming_events"] = allJson(rows);
+    }
+
+    // --- Hotel inventory: rooms contracted for events still ahead, and blocks whose release
+    // date is close while rooms are still at risk.
+    if (ctx->permissions.allows("hotels.read")) {
+        const bool withCost = seesCost(*ctx);
+        const auto totals = co_await db->execSqlCoro(
+            "SELECT COALESCE(sum(b.rooms), 0)::int AS rooms, "
+            "  COALESCE(sum(block_rooms(b.id, ARRAY['accepted'])), 0)::int AS sold, "
+            "  COALESCE(sum(block_rooms(b.id, ARRAY['pending_approval', 'approved', 'sent'])), 0)::int AS held, "
+            "  COALESCE(sum(GREATEST(0, (b.rooms * (100 - b.attrition_pct) + 99) / 100 "
+            "      - block_rooms(b.id, ARRAY['accepted']))), 0)::int AS at_risk "
+            "FROM room_blocks b WHERE b.status = 'contracted' AND b.check_out >= current_date");
+        const auto exposure = co_await db->execSqlCoro(
+            "SELECT b.currency, sum(GREATEST(0, (b.rooms * (100 - b.attrition_pct) + 99) / 100 "
+            "  - block_rooms(b.id, ARRAY['accepted'])) * (b.check_out - b.check_in) * b.net_rate)::numeric(14,2)::text AS total "
+            "FROM room_blocks b WHERE b.status = 'contracted' AND b.check_out >= current_date "
+            "GROUP BY b.currency HAVING sum(GREATEST(0, (b.rooms * (100 - b.attrition_pct) + 99) / 100 "
+            "  - block_rooms(b.id, ARRAY['accepted']))) > 0");
+        const auto releases = co_await db->execSqlCoro(
+            roomBlockSelect() + " AND b.status = 'contracted' AND b.release_date >= current_date "
+                                "AND b.release_date < current_date + 45 "
+                                "ORDER BY b.release_date, h.name LIMIT 5");
+        Json::Value inventory;
+        inventory["rooms"] = totals[0]["rooms"].as<int>();
+        inventory["sold"] = totals[0]["sold"].as<int>();
+        inventory["held"] = totals[0]["held"].as<int>();
+        inventory["at_risk"] = totals[0]["at_risk"].as<int>();
+        if (withCost) {
+            Json::Value byCurrency(Json::objectValue);
+            for (const auto &row : exposure) byCurrency[row["currency"].as<std::string>()] = row["total"].as<std::string>();
+            inventory["exposure_totals"] = byCurrency;
+        }
+        Json::Value next = allJson(releases);
+        if (!withCost) for (auto &b : next) stripBlockCost(b);
+        inventory["releasing_soon"] = next;
+        out["inventory"] = inventory;
+    }
+
+    // --- Quotes: mine in progress, and those waiting for an approval I can give.
+    if (const Scope scope = ctx->permissions.scopeFor("packages.read"); scope != Scope::None) {
+        const auto a = scopeArgs(*ctx, scope);
+        const auto counts = co_await db->execSqlCoro(
+            "SELECT count(*) FILTER (WHERE q.status = 'draft')::int AS draft, "
+            "  count(*) FILTER (WHERE q.status = 'pending_approval')::int AS pending, "
+            "  count(*) FILTER (WHERE q.status = 'approved')::int AS approved, "
+            "  count(*) FILTER (WHERE q.status = 'sent')::int AS sent, "
+            "  count(*) FILTER (WHERE q.status = 'accepted' AND q.decided_at >= date_trunc('month', now()))::int AS accepted "
+            "FROM quotes q JOIN opportunities o ON o.id = q.opportunity_id WHERE " + ownerScopeSql("o.owner_id"),
+            a.userId, a.departmentId, a.scope);
+        Json::Value quotes;
+        quotes["scope"] = std::string(core::scopeName(scope));
+        for (const char *k : {"draft", "pending", "approved", "sent", "accepted"}) {
+            quotes[k == std::string("accepted") ? "accepted_this_month" : k] = counts[0][k].as<int>();
+        }
+        // Waiting for me: pending quotes where my approval grant reaches the deal owner and I
+        // did not write the quote.
+        int waiting = 0;
+        const auto discountScope = ctx->permissions.scopeFor("pricing.discount.approve");
+        const auto floorScope = ctx->permissions.scopeFor("pricing.floor.approve");
+        if (discountScope != Scope::None || floorScope != Scope::None) {
+            const auto d = scopeArgs(*ctx, discountScope == Scope::None ? Scope::Own : discountScope);
+            const auto f = scopeArgs(*ctx, floorScope == Scope::None ? Scope::Own : floorScope);
+            std::string discountReach = ownerScopeSql("o.owner_id");
+            std::string floorReach = ownerScopeSql("o.owner_id");
+            // The floor check reuses the same placeholders with its own scope value in $4.
+            const auto pos = floorReach.find("$3::int");
+            floorReach.replace(pos, 7, "$4::int");
+            const auto rows = co_await db->execSqlCoro(
+                "SELECT count(*)::int AS n FROM quotes q JOIN opportunities o ON o.id = q.opportunity_id "
+                "WHERE q.status = 'pending_approval' AND q.owner_id <> $1::uuid AND ("
+                "  ($5::boolean AND q.needs_discount_approval AND q.discount_approved_by IS NULL AND " + discountReach + ") OR "
+                "  ($6::boolean AND q.needs_floor_approval AND q.floor_approved_by IS NULL AND " + floorReach + "))",
+                d.userId, d.departmentId, d.scope, f.scope,
+                std::string(discountScope != Scope::None ? "true" : "false"),
+                std::string(floorScope != Scope::None ? "true" : "false"));
+            waiting = rows[0]["n"].as<int>();
+        }
+        quotes["waiting_for_me"] = waiting;
+        out["quotes"] = quotes;
     }
 
     co_return jsonResponse(out);
