@@ -170,3 +170,24 @@ CREATE INDEX quote_lines_block_idx ON quote_lines (room_block_id) WHERE room_blo
 INSERT INTO role_permissions (role_id, permission_key, scope)
 SELECT id, 'packages.write', 3 FROM roles WHERE code = 'department_manager'
 ON CONFLICT DO NOTHING;
+
+-- The price rule that applies to an event: its own rule, else the default.
+CREATE FUNCTION rule_for_event(e UUID) RETURNS price_rules
+    LANGUAGE sql STABLE
+    AS $$ SELECT * FROM price_rules WHERE event_id = e OR event_id IS NULL
+          ORDER BY event_id NULLS LAST LIMIT 1 $$;
+
+-- Converts an amount between currencies through the US dollar rates, to the cent. NULL when
+-- either rate is missing.
+CREATE FUNCTION fx_convert(amount NUMERIC, from_ccy CHAR(3), to_ccy CHAR(3)) RETURNS NUMERIC
+    LANGUAGE sql STABLE
+    AS $$ SELECT CASE WHEN from_ccy = to_ccy THEN round(amount, 2) ELSE
+            (SELECT round(amount * f.usd_rate / t.usd_rate, 2) FROM fx_rates f, fx_rates t
+             WHERE f.currency = from_ccy AND t.currency = to_ccy) END $$;
+
+-- Rooms of a block in quotes, by quote status group: sold (accepted) and held (in progress).
+CREATE FUNCTION block_rooms(block UUID, statuses TEXT[]) RETURNS INTEGER
+    LANGUAGE sql STABLE
+    AS $$ SELECT COALESCE(sum(l.quantity), 0)::int FROM quote_lines l
+          JOIN quotes q ON q.id = l.quote_id
+          WHERE l.room_block_id = block AND q.status = ANY(statuses) $$;
