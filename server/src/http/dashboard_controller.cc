@@ -1,7 +1,10 @@
 #include "http/dashboard_controller.h"
 
 #include "http/api.h"
+#include "core/sales.h"
 #include "http/auth.h"
+#include "http/records.h"
+#include "http/sales_queries.h"
 
 namespace erp::http {
 namespace {
@@ -183,6 +186,103 @@ drogon::Task<drogon::HttpResponsePtr> DashboardController::get(drogon::HttpReque
                 " ORDER BY a.id DESC LIMIT 10",
             ctx->userId, dept, s);
         out["recent_activity"] = activityRows(recent);
+    }
+
+    // --- Sales: leads, pipeline, my follow-ups, upcoming events (each within scope) ---------
+    if (const Scope scope = ctx->permissions.scopeFor("leads.read"); scope != Scope::None) {
+        const auto a = scopeArgs(*ctx, scope);
+        const auto rows = co_await db->execSqlCoro(
+            "SELECT l.status, count(*)::int AS n, "
+            "  count(*) FILTER (WHERE l.owner_id IS NULL)::int AS unassigned, "
+            "  count(*) FILTER (WHERE l.owner_id = $1::uuid)::int AS mine "
+            "FROM leads l WHERE " + leadScopeSql() + " GROUP BY l.status",
+            a.userId, a.departmentId, a.scope);
+        Json::Value leads;
+        leads["scope"] = std::string(core::scopeName(scope));
+        Json::Value byStatus(Json::objectValue);
+        for (const auto &st : core::sales::leadStatuses()) byStatus[st] = 0;
+        int open = 0, unassigned = 0, mine = 0;
+        for (const auto &row : rows) {
+            const auto st = row["status"].as<std::string>();
+            byStatus[st] = row["n"].as<int>();
+            if (st != "converted" && st != "disqualified") {
+                open += row["n"].as<int>();
+                unassigned += row["unassigned"].as<int>();
+                mine += row["mine"].as<int>();
+            }
+        }
+        leads["by_status"] = byStatus;
+        leads["open"] = open;
+        leads["unassigned"] = unassigned;
+        leads["mine_open"] = mine;
+        out["leads"] = leads;
+    }
+
+    if (const Scope scope = ctx->permissions.scopeFor("pipeline.read"); scope != Scope::None) {
+        const auto a = scopeArgs(*ctx, scope);
+        const auto rows = co_await db->execSqlCoro(
+            "SELECT o.currency, "
+            "  count(*) FILTER (WHERE o.stage NOT IN ('won', 'lost'))::int AS open_n, "
+            "  COALESCE(sum(o.estimated_value) FILTER (WHERE o.stage NOT IN ('won', 'lost')), 0)::numeric(14,2)::text AS open_total, "
+            "  COALESCE(sum(o.estimated_value * CASE o.stage WHEN 'prospecting' THEN 0.10 "
+            "      WHEN 'proposal' THEN 0.40 WHEN 'negotiation' THEN 0.70 ELSE 0 END), 0)::numeric(14,2)::text AS weighted, "
+            "  count(*) FILTER (WHERE o.stage = 'won' AND o.closed_at >= date_trunc('month', now()))::int AS won_n, "
+            "  COALESCE(sum(o.estimated_value) FILTER (WHERE o.stage = 'won' "
+            "      AND o.closed_at >= date_trunc('month', now())), 0)::numeric(14,2)::text AS won_total "
+            "FROM opportunities o WHERE " + ownerScopeSql("o.owner_id") + " GROUP BY o.currency "
+            "ORDER BY count(*) DESC",
+            a.userId, a.departmentId, a.scope);
+        Json::Value pipeline;
+        pipeline["scope"] = std::string(core::scopeName(scope));
+        Json::Value openTotals(Json::objectValue), weighted(Json::objectValue), won(Json::objectValue);
+        int openCount = 0, wonCount = 0;
+        for (const auto &row : rows) {
+            const auto cur = row["currency"].as<std::string>();
+            openCount += row["open_n"].as<int>();
+            wonCount += row["won_n"].as<int>();
+            openTotals[cur] = row["open_total"].as<std::string>();
+            weighted[cur] = row["weighted"].as<std::string>();
+            won[cur] = row["won_total"].as<std::string>();
+        }
+        pipeline["open_count"] = openCount;
+        pipeline["open_totals"] = openTotals;
+        pipeline["weighted_totals"] = weighted;
+        pipeline["won_this_month_count"] = wonCount;
+        pipeline["won_this_month_totals"] = won;
+        out["pipeline"] = pipeline;
+    }
+
+    if (ctx->permissions.allows("leads.read") || ctx->permissions.allows("crm.read") ||
+        ctx->permissions.allows("pipeline.read")) {
+        const auto counts = co_await db->execSqlCoro(
+            "SELECT count(*)::int AS open, "
+            "  count(*) FILTER (WHERE due_at < now())::int AS overdue, "
+            "  count(*) FILTER (WHERE due_at >= now() AND due_at < now() + interval '1 day')::int AS due_soon "
+            "FROM activities WHERE owner_id = $1::uuid AND kind = 'task' AND done_at IS NULL",
+            ctx->userId);
+        const auto next = co_await db->execSqlCoro(
+            activitySelect() + " AND a.owner_id = $1::uuid AND a.kind = 'task' AND a.done_at IS NULL "
+                               "ORDER BY a.due_at NULLS LAST LIMIT 5",
+            ctx->userId);
+        Json::Value tasks;
+        tasks["open"] = counts[0]["open"].as<int>();
+        tasks["overdue"] = counts[0]["overdue"].as<int>();
+        tasks["due_soon"] = counts[0]["due_soon"].as<int>();
+        tasks["next"] = allJson(next);
+        out["tasks"] = tasks;
+    }
+
+    if (ctx->permissions.allows("events.read")) {
+        const auto rows = co_await db->execSqlCoro(
+            "SELECT json_build_object('id', e.id, 'name', e.name, 'city', e.city, "
+            "  'country', e.country, 'start_date', e.start_date, 'end_date', e.end_date, "
+            "  'status', e.status, "
+            "  'lead_count', (SELECT count(*) FROM leads l WHERE l.event_id = e.id))::text "
+            "FROM events e WHERE e.end_date >= current_date AND e.status <> 'archived' "
+            "  AND ($1::boolean OR e.status = 'approved') "
+            "ORDER BY e.start_date LIMIT 5",
+            std::string(core::sales::seesDraftEvents(ctx->permissions) ? "true" : "false"));
+        out["upcoming_events"] = allJson(rows);
     }
 
     co_return jsonResponse(out);
