@@ -1,0 +1,53 @@
+# Local development stack: PostgreSQL, a one-shot migration job, and the API.
+#   cp .env.example .env   (then edit the passwords)
+#   docker compose up --build
+#   docker compose run --rm -e ERP_ADMIN_PASSWORD='...' api create-admin you@agency.com "Your Name"
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: ${ERP_DB_NAME:-erp}
+      POSTGRES_USER: ${ERP_DB_USER:-erp}
+      POSTGRES_PASSWORD: ${ERP_DB_PASSWORD:?set ERP_DB_PASSWORD in .env}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      retries: 20
+
+  migrate:
+    image: postgres:16
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ERP_DB_HOST: db
+      ERP_DB_NAME: ${ERP_DB_NAME:-erp}
+      ERP_DB_USER: ${ERP_DB_USER:-erp}
+      ERP_DB_PASSWORD: ${ERP_DB_PASSWORD}
+    volumes:
+      - ./db:/erp/db:ro
+      - ./tools:/erp/tools:ro
+    entrypoint: ["bash", "/erp/tools/migrate.sh"]
+
+  api:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      ERP_DB_HOST: db
+      ERP_DB_NAME: ${ERP_DB_NAME:-erp}
+      ERP_DB_USER: ${ERP_DB_USER:-erp}
+      ERP_DB_PASSWORD: ${ERP_DB_PASSWORD}
+      ERP_HTTP_PORT: "8080"
+    ports:
+      - "127.0.0.1:8080:8080"
+
+volumes:
+  db-data:
