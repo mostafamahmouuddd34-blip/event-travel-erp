@@ -13,7 +13,7 @@ env:
 
 jobs:
   build-and-test:
-    name: Build and test (${{ matrix.variant }})
+    name: Server, API and browser tests (${{ matrix.variant }})
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
@@ -39,6 +39,12 @@ jobs:
       ERP_HTTP_PORT: "8080"
     steps:
       - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
 
       - name: Install dependencies
         run: |
@@ -89,20 +95,70 @@ jobs:
           ERP_ADMIN_PASSWORD: ci-owner-password
         run: ./build/server/erp-server create-admin owner@ci.test "CI Owner"
 
+      - name: Build web app
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
+
       - name: API tests
+        env:
+          ERP_WEB_ROOT: ${{ github.workspace }}/web/dist
         run: |
           ./build/server/erp-server > server.log 2>&1 &
           for i in $(seq 1 30); do curl -fs localhost:8080/api/v1/health && break; sleep 1; done
           BASE_URL=http://localhost:8080 OWNER_EMAIL=owner@ci.test \
             OWNER_PASSWORD=ci-owner-password ./tools/api_smoke_test.sh
-          kill -INT %1
-          sleep 2
+
+      - name: Browser end-to-end tests
+        if: matrix.variant == 'release'
+        working-directory: web
+        env:
+          E2E_BASE_URL: http://localhost:8080
+          E2E_OWNER_EMAIL: owner@ci.test
+          E2E_OWNER_PASSWORD: ci-owner-password
+        run: |
+          npx playwright install --with-deps chromium
+          npx playwright test --trace off
+
+      - name: Upload Playwright report
+        if: failure() && matrix.variant == 'release'
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: web/playwright-report
+          retention-days: 7
+
+      - name: Stop server
+        if: always()
+        run: |
+          pkill -INT -f build/server/erp-server || true
+          sleep 3
 
       - name: Check server log for sanitizer reports
         if: always()
         run: |
           tail -n 50 server.log || true
           if grep -E "AddressSanitizer|runtime error:|LeakSanitizer" server.log; then exit 1; fi
+
+  web:
+    name: Web app (types, unit tests, build)
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: npm audit --omit=dev
 
   docker-image:
     name: Docker image builds

@@ -1,6 +1,13 @@
 # syntax=docker/dockerfile:1
 # Multi-stage build: compile Drogon and erp-server, then ship a slim runtime image.
 
+FROM node:22-bookworm-slim AS web
+WORKDIR /src/web
+COPY web/package.json web/package-lock.json web/.npmrc ./
+RUN npm ci
+COPY web ./
+RUN npm run build
+
 FROM ubuntu:24.04 AS build
 ARG DROGON_VERSION=v1.9.10
 ENV DEBIAN_FRONTEND=noninteractive
@@ -33,6 +40,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && apt-get clean \
     && useradd --system --uid 10001 --no-create-home erp
 COPY --from=build /opt/erp/bin/erp-server /usr/local/bin/erp-server
+COPY --from=web /src/web/dist /opt/erp/web
+ENV ERP_WEB_ROOT=/opt/erp/web
 USER erp
 EXPOSE 8080
 HEALTHCHECK --interval=15s --timeout=3s --retries=5 \

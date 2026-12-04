@@ -24,6 +24,7 @@ add_executable(erp-server
   src/http/audit.cc
   src/http/auth.cc
   src/http/auth_controller.cc
+  src/http/dashboard_controller.cc
   src/http/settings.cc
   src/http/users_controller.cc)
 find_package(PostgreSQL REQUIRED)

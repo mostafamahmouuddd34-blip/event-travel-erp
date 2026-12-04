@@ -1,4 +1,4 @@
-# API reference (Phase 0)
+# API reference
 
 All endpoints are under `/api/v1`, take and return JSON, and (except `health` and
 `auth/login`) need `Authorization: Bearer <token>`.
@@ -35,7 +35,9 @@ same or wider scope (`cannot_grant` otherwise), which prevents privilege escalat
 | `POST /auth/login` | none | `{email, password}` → `{token, expires_at, user}` |
 | `POST /auth/logout` | signed in | Ends the current session |
 | `GET /auth/me` | signed in | Profile and effective permissions with scopes |
+| `PATCH /auth/me` | signed in | `{full_name?, locale?}`: own display name and interface language |
 | `POST /auth/password` | signed in | `{current_password, new_password}`; signs out your other sessions |
+| `GET /dashboard` | signed in | Home screen data. Always: `me`, `access` (modules and widest scope), `my_activity`. Adds `people` with `users.read`, `roles` with `roles.read`, `security` and `recent_activity` with `audit.read`, each filtered by the caller's scope |
 | `GET /departments` | signed in | Names in English and Arabic |
 | `GET /roles` | `roles.read` | Roles with their permissions and scopes |
 | `GET /users` | `users.read` | Filtered by your scope |

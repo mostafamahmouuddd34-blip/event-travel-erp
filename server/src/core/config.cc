@@ -47,6 +47,7 @@ Config Config::fromEnvironment() {
     c.httpHost = env("ERP_HTTP_HOST", c.httpHost);
     c.httpPort = static_cast<unsigned short>(envInt("ERP_HTTP_PORT", c.httpPort, 1, 65535));
     c.threads = static_cast<size_t>(envInt("ERP_THREADS", 0, 0, 256));
+    c.webRoot = env("ERP_WEB_ROOT", c.webRoot);
     c.sessionHours = static_cast<int>(envInt("ERP_SESSION_HOURS", c.sessionHours, 1, 24 * 30));
     c.maxFailedLogins = static_cast<int>(envInt("ERP_MAX_FAILED_LOGINS", c.maxFailedLogins, 1, 100));
     c.lockoutMinutes = static_cast<int>(envInt("ERP_LOCKOUT_MINUTES", c.lockoutMinutes, 1, 1440));
