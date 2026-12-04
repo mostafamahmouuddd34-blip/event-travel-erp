@@ -7,7 +7,7 @@ sourcing, B2B pricing, CRM, sales pipeline, packages, booking operations, financ
 The business design (modules, roles, workflows, dashboards, requirements, build plan) lives in
 the project's design document. This repository holds the system itself.
 
-## Status: Phase 1 (web interface)
+## Status: Phase 2 (sales core)
 
 | Area | State |
 | --- | --- |
@@ -21,7 +21,11 @@ the project's design document. This repository holds the system itself.
 | Web app: sign-in, role-based dashboard, staff, roles matrix, audit log, my account | Done |
 | Arabic/English interface with full right-to-left layout, saved per user | Done |
 | Docker image, docker compose stack, CI (unit, API and sanitizer runs) | Done |
-| Business modules: events, leads, CRM, sales pipeline | Next |
+| Event calendar: research adds events, management opens them for sales | Done |
+| Leads: unassigned pool, assignment, qualification, conversion to client and deal | Done |
+| Clients (CRM): companies, contacts, activity history | Done |
+| Sales pipeline board, deal stages with loss reasons, follow-up tasks, sales dashboard | Done |
+| Hotel sourcing, pricing and packages | Next |
 | Spreadsheet import (Excel / Google Sheets) | Next |
 | Single sign-on and multi-factor authentication | Planned |
 

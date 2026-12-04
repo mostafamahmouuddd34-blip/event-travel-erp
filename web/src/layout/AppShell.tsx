@@ -18,6 +18,10 @@ export function AppShell() {
 
   const items: NavItem[] = [
     { to: "/", label: t("nav.dashboard"), icon: "◧" },
+    { to: "/events", label: t("nav.events"), icon: "◈", permission: "events.read" },
+    { to: "/leads", label: t("nav.leads"), icon: "◇", permission: "leads.read" },
+    { to: "/companies", label: t("nav.companies"), icon: "▣", permission: "crm.read" },
+    { to: "/pipeline", label: t("nav.pipeline"), icon: "▤", permission: "pipeline.read" },
     { to: "/staff", label: t("nav.users"), icon: "◎", permission: "users.read" },
     { to: "/roles", label: t("nav.roles"), icon: "⚿", permission: "roles.read" },
     { to: "/audit", label: t("nav.audit"), icon: "☰", permission: "audit.read" },

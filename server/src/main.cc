@@ -49,6 +49,12 @@ void installErrorHandling() {
                                            "A referenced record does not exist"));
                     return;
                 }
+                if (state == "23514" ||
+                    message.find("violates check constraint") != std::string::npos) {
+                    callback(errorResponse(drogon::k400BadRequest, "invalid_field",
+                                           "One or more values are not allowed"));
+                    return;
+                }
             }
             LOG_ERROR << req->methodString() << " " << req->path() << " failed: " << ex.what();
             callback(errorResponse(drogon::k500InternalServerError, "internal_error",

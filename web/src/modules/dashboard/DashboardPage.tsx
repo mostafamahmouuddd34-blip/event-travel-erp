@@ -4,8 +4,11 @@ import { useTranslation } from "react-i18next";
 import { adminApi } from "../../api/endpoints";
 import type { ActivityItem } from "../../api/types";
 import { Badge, Card, ErrorMessage, Stat, useLang } from "../../components/ui";
-import { formatDateTime, formatNumber, formatRelative } from "../../i18n/format";
+import { countryName, formatDateRange, formatDateTime, formatNumber, formatRelative, formatTotals } from "../../i18n/format";
 import { departmentName, useDepartments } from "../departments";
+
+const entityPath = (type: string, id: string) =>
+  type === "lead" ? `/leads/${id}` : type === "company" ? `/companies/${id}` : `/pipeline/${id}`;
 
 // The dashboard is assembled from what the server returns for this user: sections appear
 // only when the user's roles include the permission behind them, at the user's scope.
@@ -61,6 +64,86 @@ export function DashboardPage() {
           </ul>
         </Card>
       </div>
+
+      {(d.tasks || d.leads || d.pipeline) && (
+        <div className="grid grid-2">
+          {d.tasks && (
+            <Card
+              title={t("dashboard.my_tasks")}
+              testId="card-tasks"
+              action={d.tasks.overdue > 0 && <Badge tone="warn">{t("dashboard.overdue", { count: d.tasks.overdue })}</Badge>}
+            >
+              {d.tasks.next.length === 0 ? (
+                <p className="muted">{t("dashboard.no_tasks")}</p>
+              ) : (
+                <ul className="simple-list">
+                  {d.tasks.next.map((task) => (
+                    <li key={task.id}>
+                      <div>
+                        <Link to={entityPath(task.entity_type, task.entity_id)} className="cell-primary">
+                          {task.subject}
+                        </Link>
+                        <div className="muted small">{task.entity_label}</div>
+                      </div>
+                      <span className={`small nowrap ${task.overdue ? "text-warn" : "muted"}`}>
+                        {task.due_at ? formatRelative(task.due_at, lng) : "—"}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+          )}
+          {d.pipeline && (
+            <Card
+              title={t("dashboard.pipeline")}
+              testId="card-pipeline"
+              action={<Link to="/pipeline">{t("dashboard.open_pipeline")}</Link>}
+            >
+              <div className="stats">
+                <Stat label={t("dashboard.open_deals")} value={formatNumber(d.pipeline.open_count, lng)} />
+                <Stat label={t("dashboard.open_value")} value={formatTotals(d.pipeline.open_totals, lng)} />
+                <Stat label={t("dashboard.weighted_value")} value={formatTotals(d.pipeline.weighted_totals, lng)} />
+                <Stat label={t("dashboard.won_this_month")} value={formatTotals(d.pipeline.won_this_month_totals, lng)} tone="good" />
+              </div>
+              <p className="muted small">{t("dashboard.scope_note", { scope: t(`scopes.${d.pipeline.scope}`) })} · {t("dashboard.weighted_hint")}</p>
+            </Card>
+          )}
+          {d.leads && (
+            <Card title={t("dashboard.leads")} testId="card-leads" action={<Link to="/leads">{t("dashboard.view_all")}</Link>}>
+              <div className="stats">
+                <Stat label={t("dashboard.open_leads")} value={formatNumber(d.leads.open, lng)} />
+                <Stat label={t("dashboard.my_leads")} value={formatNumber(d.leads.mine_open, lng)} />
+                {d.leads.scope !== "own" && (
+                  <Stat label={t("dashboard.unassigned")} value={formatNumber(d.leads.unassigned, lng)} tone={d.leads.unassigned > 0 ? "warn" : undefined} />
+                )}
+                <Stat label={t("dashboard.converted")} value={formatNumber(d.leads.by_status.converted ?? 0, lng)} tone="good" />
+              </div>
+            </Card>
+          )}
+          {d.upcoming_events && (
+            <Card title={t("dashboard.upcoming_events")} testId="card-events" action={<Link to="/events">{t("dashboard.view_all")}</Link>}>
+              {d.upcoming_events.length === 0 ? (
+                <p className="muted">{t("dashboard.no_events")}</p>
+              ) : (
+                <ul className="simple-list">
+                  {d.upcoming_events.map((ev) => (
+                    <li key={ev.id}>
+                      <div>
+                        <div className="cell-primary">{ev.name}</div>
+                        <div className="muted small">
+                          <bdi>{ev.city}</bdi>{lng === "ar" ? "، " : ", "}<bdi>{countryName(ev.country, lng)}</bdi> · <bdi>{formatDateRange(ev.start_date, ev.end_date, lng)}</bdi>
+                        </div>
+                      </div>
+                      <span className="muted small nowrap">{t("dashboard.event_leads", { count: ev.lead_count })}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+          )}
+        </div>
+      )}
 
       {d.people && (
         <Card
