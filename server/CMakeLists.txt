@@ -12,6 +12,7 @@ add_library(erp_core STATIC
   src/core/fields.cc
   src/core/password.cc
   src/core/permissions.cc
+  src/core/pricing.cc
   src/core/sales.cc
   src/core/tokens.cc
   src/core/validation.cc)
@@ -63,7 +64,8 @@ if(ERP_BUILD_TESTS)
     tests/validation_test.cc
     tests/config_test.cc
     tests/fields_test.cc
-    tests/sales_test.cc)
+    tests/sales_test.cc
+    tests/pricing_test.cc)
   target_link_libraries(erp_core_tests PRIVATE erp_core GTest::gtest_main)
   include(GoogleTest)
   gtest_discover_tests(erp_core_tests)
