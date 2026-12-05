@@ -1,6 +1,7 @@
 #include "http/dashboard_controller.h"
 
 #include "http/api.h"
+#include "core/bookings.h"
 #include "core/sales.h"
 #include "http/auth.h"
 #include "http/records.h"
@@ -364,6 +365,51 @@ drogon::Task<drogon::HttpResponsePtr> DashboardController::get(drogon::HttpReque
         }
         quotes["waiting_for_me"] = waiting;
         out["quotes"] = quotes;
+    }
+
+    // --- Bookings: what operations still have to sort out, and rooming lists due soon.
+    if (const Scope scope = ctx->permissions.scopeFor("bookings.read"); scope != Scope::None) {
+        const auto a = scopeArgs(*ctx, scope);
+        const std::string reach = "(" + ownerScopeSql("o.owner_id") + " OR b.assignee_id = $1::uuid)";
+        const auto counts = co_await db->execSqlCoro(
+            "SELECT count(*) FILTER (WHERE b.status = 'in_progress')::int AS in_progress, "
+            "  count(*) FILTER (WHERE b.status = 'confirmed')::int AS confirmed, "
+            "  COALESCE(sum(r.unconfirmed) FILTER (WHERE b.status = 'in_progress'), 0)::int AS rooms_unconfirmed, "
+            "  COALESCE(sum(r.unnamed) FILTER (WHERE b.status = 'in_progress'), 0)::int AS rooms_unnamed "
+            "FROM bookings b JOIN opportunities o ON o.id = b.opportunity_id "
+            "LEFT JOIN LATERAL (SELECT "
+            "    sum(br.rooms) FILTER (WHERE br.confirmation_no IS NULL) AS unconfirmed, "
+            "    sum(br.rooms) - (SELECT count(DISTINCT (g.booking_room_id, g.room_no)) FROM booking_guests g "
+            "        JOIN booking_rooms gr ON gr.id = g.booking_room_id "
+            "        WHERE g.booking_id = b.id AND g.room_no <= gr.rooms) AS unnamed "
+            "  FROM booking_rooms br WHERE br.booking_id = b.id) r ON TRUE "
+            "WHERE " + reach,
+            a.userId, a.departmentId, a.scope);
+        // Rooming lists the hotels need within two weeks, or are already late on.
+        const auto due = co_await db->execSqlCoro(
+            "SELECT json_build_object('id', b.id, 'number', b.number, 'company', oc.name, "
+            "  'event', oe.name, 'rooming_due', d.due, "
+            "  'rooms_total', d.rooms, "
+            "  'rooms_named', (SELECT count(DISTINCT (g.booking_room_id, g.room_no)) FROM booking_guests g "
+            "      JOIN booking_rooms gr ON gr.id = g.booking_room_id "
+            "      WHERE g.booking_id = b.id AND g.room_no <= gr.rooms))::text "
+            "FROM bookings b JOIN opportunities o ON o.id = b.opportunity_id "
+            "JOIN companies oc ON oc.id = o.company_id LEFT JOIN events oe ON oe.id = o.event_id "
+            "JOIN LATERAL (SELECT min(COALESCE(rb.release_date, rb.check_in - 14)) AS due, sum(br.rooms) AS rooms "
+            "  FROM booking_rooms br JOIN room_blocks rb ON rb.id = br.room_block_id "
+            "  WHERE br.booking_id = b.id AND br.rooms > 0) d ON d.due IS NOT NULL "
+            "WHERE b.status = 'in_progress' AND d.due <= current_date + 14 AND " + reach +
+                " ORDER BY d.due, b.number LIMIT 5",
+            a.userId, a.departmentId, a.scope);
+        Json::Value bookings;
+        bookings["scope"] = std::string(core::scopeName(scope));
+        for (const char *k : {"in_progress", "confirmed", "rooms_unconfirmed", "rooms_unnamed"}) {
+            bookings[k] = counts[0][k].as<int>();
+        }
+        Json::Value list = allJson(due);
+        for (auto &b : list) b["label"] = core::bookings::bookingLabel(b["number"].asInt());
+        bookings["rooming_due"] = list;
+        out["bookings"] = bookings;
     }
 
     co_return jsonResponse(out);

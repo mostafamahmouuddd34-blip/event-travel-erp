@@ -346,6 +346,80 @@ check "sales dashboard hides exposure" '(.inventory | has("exposure_totals") | n
 call GET "/api/v1/audit?entity_type=quote&entity_id=$Q_ID" "$OWNER"
 check "approvals are audited" '([.data[].action] | index("quote.approve_partial") != null and index("quote.approve") != null and index("quote.submit") != null)'
 
+# --- Phase 4: bookings, rooming lists ----------------------------------------------------
+OPS_ID="$(mkuser ops "Ops Agent $RUN_ID" '["operations_agent"]')"
+OPS="$(login "ops.$RUN_ID@agency.test" "$PW")"
+call GET "/api/v1/quotes/$Q2_ID" "$S1"
+check "accepted quote links its booking" '.booking_id != null'
+BK_ID="$(jq -r .booking_id <<<"$BODY")"
+call GET "/api/v1/bookings/$BK_ID" "$S1";      expect "deal owner sees the booking" 200
+check "booking holds the quoted rooms" '.status == "in_progress" and (.label | startswith("B-")) and .rooms_total == 40 and .rooms_confirmed == 0 and (.rooms | length) == 1 and .rooming_due == "2026-12-24"'
+ROOM_ID="$(jq -r '.rooms[0].id' <<<"$BODY")"
+call GET "/api/v1/bookings/$BK_ID" "$S2";      expect "colleague cannot see it" 404
+call PATCH "/api/v1/bookings/$BK_ID" "$S1" '{"notes":"x"}'; expect "sales cannot change bookings" 403
+call GET "/api/v1/bookings?q=Sales+Exec" "$OPS"; expect "operations list bookings" 200
+call PATCH "/api/v1/bookings/$BK_ID" "$OPS" "{\"assignee_id\":\"$OPS_ID\"}"; expect "operations take the booking" 200
+check "assigned" ".assignee.id == \"$OPS_ID\""
+call PATCH "/api/v1/bookings/$BK_ID" "$OPS" "{\"assignee_id\":\"$S1_ID\"}"; expect "only operations staff can be assigned" 400
+call GET "/api/v1/bookings?assignee=me" "$OPS"
+check "my bookings" "[.data[].id] | index(\"$BK_ID\") != null"
+call POST "/api/v1/bookings/$BK_ID/confirm" "$OPS"; expect "cannot confirm before the hotel does" 409
+check "says why" '.error.code == "rooms_unconfirmed"'
+call PATCH "/api/v1/bookings/$BK_ID/rooms/$ROOM_ID" "$OPS" '{"confirmation_no":"HV-55120"}'
+expect "record the hotel's confirmation" 200
+check "rooms confirmed" '.rooms_confirmed == 40 and .rooms[0].confirmed_at != null'
+call POST "/api/v1/bookings/$BK_ID/confirm" "$OPS"; expect "cannot confirm without names" 409
+check "names missing" '.error.code == "names_missing"'
+call POST "/api/v1/bookings/$BK_ID/guests/import" "$OPS" '{"text":"Name\tEmail\tPhone\tNationality\nOmar Farouk\tomar@example.com\t+20 100 555 0101\teg\n\"Kamal, Nadia\",nadia@example.com\nعمر خالد\n"}'
+expect "paste a rooming list" 201
+check "three guests waiting for rooms" '.guest_count == 3 and .unassigned_count == 3 and ([.guests[].full_name] | index("Kamal, Nadia") != null)'
+call POST "/api/v1/bookings/$BK_ID/guests/import" "$OPS" '{"text":"Good Name\nBad Email,not-an-email\n"}'
+expect "a bad line stops the paste" 400
+check "names the line" '.error.code == "invalid_row" and (.error.message | startswith("Line 2"))'
+call GET "/api/v1/bookings/$BK_ID" "$OPS"
+check "nothing saved from it" '.guest_count == 3'
+call POST "/api/v1/bookings/$BK_ID/assign" "$OPS"; expect "seat the guests" 200
+check "two to a room" '.unassigned_count == 0 and .rooms_named == 2 and ([.guests[].room_no] | sort) == [1,1,2]'
+call POST "/api/v1/bookings/$BK_ID/guests" "$OPS" "{\"full_name\":\"Extra Person\",\"booking_room_id\":\"$ROOM_ID\",\"room_no\":1}"
+expect "room 1 is full" 409
+call POST "/api/v1/bookings/$BK_ID/guests" "$OPS" "{\"full_name\":\"Early Bird\",\"booking_room_id\":\"$ROOM_ID\",\"arrival\":\"2027-01-20\"}"
+expect "stay outside the hotel dates" 400
+call POST "/api/v1/bookings/$BK_ID/guests" "$OPS" "{\"full_name\":\"Late Arrival\",\"phone\":\"+971 50 555 0100\",\"booking_room_id\":\"$ROOM_ID\",\"room_no\":3,\"arrival\":\"2027-01-25\"}"
+expect "add a guest to room 3" 201
+check "four guests in three rooms" '.guest_count == 4 and .rooms_named == 3'
+call PATCH "/api/v1/bookings/$BK_ID/rooms/$ROOM_ID" "$OPS" '{"occupancy":1}'; expect "room 1 has two guests" 409
+call PATCH "/api/v1/bookings/$BK_ID/rooms/$ROOM_ID" "$OPS" '{"rooms":2}';     expect "room 3 is in use" 409
+check "says so" '.error.code == "rooms_in_use"'
+call PATCH "/api/v1/bookings/$BK_ID/rooms/$ROOM_ID" "$OPS" '{"rooms":200}';   expect "not more than the block has" 409
+call PATCH "/api/v1/bookings/$BK_ID/rooms/$ROOM_ID" "$OPS" '{"rooms":3}';     expect "give 37 rooms back" 200
+call GET "/api/v1/room-blocks/$BLOCK_ID" "$SO"
+check "the block gets them back" '.sold == 3 and .available == 117'
+call POST "/api/v1/bookings/$BK_ID/confirm" "$OPS"; expect "confirm the booking" 200
+check "confirmed" '.status == "confirmed" and .confirmed_at != null'
+call GET "/api/v1/bookings/$BK_ID/rooming-list.csv" "$OPS"; expect "rooming list for the hotel" 200
+if [[ "$(grep -c $'\r$' <<<"$BODY")" == "5" ]] && grep -q "Hotel,Room type,Room,Guest" <<<"$BODY" \
+   && grep -q '"Kamal, Nadia"' <<<"$BODY" && grep -q "'+971 50 555 0100" <<<"$BODY" && grep -q "HV-55120" <<<"$BODY"; then
+    echo "ok    CSV has a header, quoted names, safe phone numbers and the confirmation"
+else
+    echo "FAIL  rooming list CSV: $BODY"; failures=$((failures + 1))
+fi
+LATE_ID="$(curl -s "$BASE_URL/api/v1/bookings/$BK_ID" -H "authorization: Bearer $OPS" | jq -r '.guests[] | select(.full_name == "Late Arrival") | .id')"
+call DELETE "/api/v1/bookings/$BK_ID/guests/$LATE_ID" "$OPS"; expect "remove the guest in room 3" 200
+check "an unnamed room reopens the booking" '.status == "in_progress" and .rooms_named == 2'
+call PATCH "/api/v1/bookings/$BK_ID/rooms/$ROOM_ID" "$OPS" '{"rooms":2}'; expect "give the empty room back" 200
+call POST "/api/v1/bookings/$BK_ID/confirm" "$OPS"; expect "confirm again" 200
+call POST "/api/v1/bookings/$BK_ID/complete" "$OPS"; expect "not completed before check-out" 409
+call GET /api/v1/dashboard "$OPS"
+check "operations dashboard counts bookings" '.bookings.confirmed >= 1 and (.bookings | has("rooming_due"))'
+call POST "/api/v1/bookings/$BK_ID/cancel" "$OPS" '{}'; expect "cancelling needs a reason" 400
+call POST "/api/v1/bookings/$BK_ID/cancel" "$OPS" '{"reason":"Client cancelled the trip"}'; expect "cancel the booking" 200
+check "cancelled" '.status == "cancelled" and .cancel_reason == "Client cancelled the trip"'
+call GET "/api/v1/room-blocks/$BLOCK_ID" "$SO"
+check "cancelled rooms go back to the block" '.sold == 0 and .available == 120'
+call PATCH "/api/v1/bookings/$BK_ID" "$OPS" '{"notes":"x"}'; expect "a cancelled booking is locked" 409
+call GET "/api/v1/audit?entity_type=booking&entity_id=$BK_ID" "$OWNER"
+check "booking work is audited" '([.data[].action] | index("booking.confirm") != null and index("booking.cancel") != null and index("booking.guest_import") != null)'
+
 call POST /api/v1/auth/logout "$MGR";          expect "logout" 204
 call GET /api/v1/auth/me "$MGR";               expect "logged-out token rejected" 401
 
