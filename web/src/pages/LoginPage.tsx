@@ -53,8 +53,10 @@ export function LoginPage() {
           {(id) => (
             <input
               id={id}
-              type="email"
+              type="text"
               autoComplete="username"
+              autoCapitalize="none"
+              spellCheck={false}
               dir="ltr"
               required
               value={email}

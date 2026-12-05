@@ -8,6 +8,10 @@ export interface Hotel {
   city: string;
   country: string;
   address: string | null;
+  state: string | null;
+  postal_code: string | null;
+  // Sample record for demonstration, never a real hotel.
+  is_demo: boolean;
   stars: number | null;
   website: string | null;
   phone: string | null;
@@ -50,7 +54,7 @@ export interface RoomBlock {
   held: number;
   available: number;
   at_risk: number;
-  hotel: { id: string; name: string; city: string; stars: number | null };
+  hotel: { id: string; name: string; city: string; state?: string | null; stars: number | null; is_demo?: boolean };
   event: { id: string; name: string; start_date: string; end_date: string; city: string };
   owner: PersonRef;
   created_at: string;

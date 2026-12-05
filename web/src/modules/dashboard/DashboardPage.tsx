@@ -149,7 +149,11 @@ export function DashboardPage() {
       {d.bookings && (
         <Card title={t("dashboard.bookings")} action={<Link to="/bookings">{t("dashboard.view_all")}</Link>} testId="card-bookings">
           <div className="stats">
-            <Stat label={t("dashboard.bookings_open")} value={formatNumber(d.bookings.in_progress, lng)} />
+            {d.bookings.awaiting_booking > 0 && (
+              <Stat label={t("dashboard.awaiting_booking")} value={formatNumber(d.bookings.awaiting_booking, lng)} tone="warn" />
+            )}
+            <Stat label={t("dashboard.bookings_pending")} value={formatNumber(d.bookings.pending, lng)} tone={d.bookings.pending > 0 ? "warn" : undefined} />
+            <Stat label={t("dashboard.bookings_open")} value={formatNumber(d.bookings.processing, lng)} />
             <Stat label={t("dashboard.bookings_confirmed")} value={formatNumber(d.bookings.confirmed, lng)} tone="good" />
             <Stat label={t("dashboard.rooms_unconfirmed")} value={formatNumber(d.bookings.rooms_unconfirmed, lng)} tone={d.bookings.rooms_unconfirmed > 0 ? "warn" : undefined} />
             <Stat label={t("dashboard.rooms_unnamed")} value={formatNumber(d.bookings.rooms_unnamed, lng)} tone={d.bookings.rooms_unnamed > 0 ? "warn" : undefined} />

@@ -85,7 +85,8 @@ test("the roles page shows the permission matrix", async ({ page }) => {
   await ensureEnglish(page);
   await page.goto("/roles");
   const matrix = page.getByTestId("roles-matrix");
-  await expect(matrix.locator("thead th")).toHaveCount(12);
+  await expect(matrix.getByRole("columnheader", { name: "Booking Agent" })).toBeVisible();
+  await expect(matrix.getByRole("columnheader", { name: "Administrator" })).toBeVisible();
   await expect(matrix.getByRole("row", { name: /View supplier cost and margins/ })).toBeVisible();
 });
 

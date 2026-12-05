@@ -103,16 +103,28 @@ export function Badge({ children, tone = "neutral" }: { children: ReactNode; ton
 
 // Modal built on the native <dialog> element: focus trapping, Escape to close and the
 // backdrop come from the browser.
+// Marks sample records so nobody mistakes them for real business.
+export function DemoBadge() {
+  const { t } = useTranslation();
+  return (
+    <span className="badge badge-demo" title={t("demo.hint")}>
+      {t("demo.badge")}
+    </span>
+  );
+}
+
 export function Dialog({
   open,
   title,
   onClose,
   children,
+  wide,
 }: {
   open: boolean;
   title: string;
   onClose: () => void;
   children: ReactNode;
+  wide?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -126,7 +138,7 @@ export function Dialog({
   }, [open]);
 
   return (
-    <dialog ref={ref} className="dialog" aria-labelledby={titleId} onClose={onClose}>
+    <dialog ref={ref} className={`dialog ${wide ? "dialog-wide" : ""}`} aria-labelledby={titleId} onClose={onClose}>
       <header className="dialog-header">
         <h2 id={titleId}>{title}</h2>
         <button type="button" className="icon-button" onClick={onClose} aria-label={t("common.close")}>

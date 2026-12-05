@@ -430,3 +430,23 @@ html[dir="rtl"] .ltr-value { text-align: right; }
   .voucher-head { border-block-end-color: #000; }
   .voucher-brand { color: #000; }
 }
+
+/* Phase 5: demo labels, role editor, extra permissions */
+.badge-demo { background: #fff4d6; color: #7a5200; border-color: #e8c35a; font-weight: 600; letter-spacing: 0.02em; }
+.alert-demo { background: #fff8e6; color: #5c3d00; border: 1px dashed #e0b84a; display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
+.dialog-wide { inline-size: min(1100px, calc(100vw - 2rem)); }
+.permission-matrix td, .permission-matrix th { vertical-align: top; }
+.scope-select { min-inline-size: 7.5rem; padding-block: 0.25rem; font-size: 0.85rem; }
+.scope-select.scope-own, .scope-select.scope-team, .scope-select.scope-department, .scope-select.scope-all { font-weight: 600; }
+.stack-tight { display: grid; gap: 0.35rem; }
+.grant-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.4rem; }
+.grant-list li { display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; }
+.grant-list li > span { flex: 1 1 14rem; }
+.button-danger { background: var(--warn); border-color: var(--warn); color: #fff; }
+.me-auto { margin-inline-end: auto; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .badge-demo { background: #3d2f05; color: #f5d27a; border-color: #8a6d1d; }
+  :root:not([data-theme="light"]) .alert-demo { background: #2e2408; color: #f5d27a; border-color: #8a6d1d; }
+}
+:root[data-theme="dark"] .badge-demo { background: #3d2f05; color: #f5d27a; border-color: #8a6d1d; }
+:root[data-theme="dark"] .alert-demo { background: #2e2408; color: #f5d27a; border-color: #8a6d1d; }

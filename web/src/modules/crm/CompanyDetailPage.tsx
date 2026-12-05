@@ -116,7 +116,7 @@ export function CompanyDetailPage() {
               title={t("crm.deals")}
               testId="company-deals"
               action={
-                can(me, "pipeline.write") && (
+                can(me, "pipeline.create") && (
                   <button type="button" className="button button-small" onClick={() => setNewDeal(true)}>
                     {t("pipeline.add")}
                   </button>

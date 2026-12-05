@@ -18,11 +18,14 @@ export function UsersPage() {
   const { me } = useAuth();
   const users = useQuery({ queryKey: ["users"], queryFn: usersApi.list });
   const departments = useDepartments();
-  const canManage = can(me, "users.manage", "all");
+  // The server checks these again; here they only decide which buttons show.
+  const canCreate = can(me, "users.create", "all");
+  const canManage = can(me, "users.manage", "all") || can(me, "users.delete", "all");
 
   const [search, setSearch] = useState("");
   const [department, setDepartment] = useState("");
   const [status, setStatus] = useState<StatusFilter>("active");
+  const [role, setRole] = useState("");
   const [editing, setEditing] = useState<User | "new" | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -30,11 +33,14 @@ export function UsersPage() {
     const q = search.trim().toLowerCase();
     return (users.data ?? []).filter(
       (u) =>
-        (!q || u.full_name.toLowerCase().includes(q) || u.email.includes(q)) &&
+        (!q || u.full_name.toLowerCase().includes(q) || u.email.includes(q) || (u.username ?? "").includes(q) ||
+          (u.job_title ?? "").toLowerCase().includes(q)) &&
         (!department || (u.department ?? "none") === department) &&
+        (!role || u.roles.includes(role)) &&
         (status === "all" || (status === "active") === u.is_active),
     );
-  }, [users.data, search, department, status]);
+  }, [users.data, search, department, status, role]);
+  const roleCodes = useMemo(() => [...new Set((users.data ?? []).flatMap((u) => u.roles))].sort(), [users.data]);
 
   const deptName = (code: string | null) => departmentName(departments.data, code, lng, t("departments.none"));
 
@@ -44,7 +50,7 @@ export function UsersPage() {
         title={t("users.title")}
         subtitle={t("users.subtitle")}
         action={
-          canManage && (
+          canCreate && (
             <button type="button" className="button button-primary" onClick={() => setEditing("new")}>
               {t("users.add")}
             </button>
@@ -71,6 +77,14 @@ export function UsersPage() {
               </option>
             ))}
             <option value="none">{t("departments.none")}</option>
+          </select>
+          <select aria-label={t("users.filter_role")} value={role} onChange={(e) => setRole(e.target.value)}>
+            <option value="">{t("users.filter_role")}: {t("common.all")}</option>
+            {roleCodes.map((r) => (
+              <option key={r} value={r}>
+                {t(`roles.${r}`, { defaultValue: r })}
+              </option>
+            ))}
           </select>
           <select aria-label={t("users.filter_status")} value={status} onChange={(e) => setStatus(e.target.value as StatusFilter)}>
             <option value="active">{t("common.active")}</option>
@@ -105,16 +119,25 @@ export function UsersPage() {
                       </div>
                       <div className="muted small" dir="ltr">
                         {u.email}
+                        {u.username && <> · @{u.username}</>}
                       </div>
                     </td>
-                    <td>{deptName(u.department)}</td>
+                    <td>
+                      {deptName(u.department)}
+                      {u.job_title && <div className="muted small">{u.job_title}</div>}
+                    </td>
                     <td>
                       <ul className="chip-list">
                         {u.roles.map((r) => (
                           <li key={r}>
-                            <Badge>{t(`roles.${r}`, { defaultValue: r })}</Badge>
+                            <Badge>{t(`roles.${r}`, { defaultValue: r.replace(/_/g, " ") })}</Badge>
                           </li>
                         ))}
+                        {Object.keys(u.extra_permissions ?? {}).length > 0 && (
+                          <li>
+                            <Badge tone="scope">+{Object.keys(u.extra_permissions).length} {t("users.extra_permissions")}</Badge>
+                          </li>
+                        )}
                       </ul>
                     </td>
                     <td>

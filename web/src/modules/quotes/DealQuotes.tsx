@@ -23,7 +23,7 @@ export function DealQuotes({ deal }: { deal: Opportunity }) {
     <Card
       title={t("quotes.title")}
       action={
-        can(me, "packages.write") &&
+        can(me, "packages.create") &&
         !closed && (
           <button type="button" className="button button-small button-primary" disabled={create.isPending} onClick={() => create.mutate()}>
             {t("quotes.new")}

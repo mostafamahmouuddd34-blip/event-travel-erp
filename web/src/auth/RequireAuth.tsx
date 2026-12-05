@@ -21,6 +21,8 @@ export function RequireAuth({
 
   if (loading) return <div className="page-loading" role="status">{t("common.loading")}</div>;
   if (!me) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+  // After an administrator reset the password, the person chooses their own before anything else.
+  if (me.must_change_password && location.pathname !== "/account") return <Navigate to="/account" replace />;
   if (permission && !can(me, permission, scope)) {
     return (
       <div className="card empty-state" role="alert">

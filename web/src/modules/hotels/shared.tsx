@@ -2,8 +2,13 @@
 import { useTranslation } from "react-i18next";
 import type { BlockStatus, MarginBand, QuoteStatus, RoomBlock } from "../../api/hotels";
 import { Badge } from "../../components/ui";
-import { formatNumber } from "../../i18n/format";
+import { countryName, formatNumber } from "../../i18n/format";
 import type { Locale } from "../../api/types";
+
+// "Chicago, Illinois, United States": city, state when there is one, and country.
+export function hotelPlace(h: { city: string; state?: string | null; country: string }, lng: Locale): string {
+  return [h.city, h.state, countryName(h.country, lng)].filter(Boolean).join(", ");
+}
 
 export function BlockStatusBadge({ status }: { status: BlockStatus }) {
   const { t } = useTranslation();

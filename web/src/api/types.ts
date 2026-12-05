@@ -9,13 +9,17 @@ export interface Me {
   full_name: string;
   locale: Locale;
   department_id: number | null;
+  username?: string | null;
+  job_title?: string | null;
+  // Set after an administrator reset the password: the person picks a new one first.
+  must_change_password?: boolean;
   permissions: Record<string, Scope>;
 }
 
 export interface LoginResponse {
   token: string;
   expires_at: string;
-  user: { id: string; full_name: string; locale: Locale };
+  user: { id: string; full_name: string; locale: Locale; must_change_password?: boolean };
 }
 
 export interface User {
@@ -29,6 +33,11 @@ export interface User {
   last_login_at: string | null;
   created_at: string;
   roles: string[];
+  username: string | null;
+  job_title: string | null;
+  must_change_password: boolean;
+  // Access given to this person on top of their roles.
+  extra_permissions: Record<string, Scope>;
 }
 
 export interface Department {
@@ -42,7 +51,18 @@ export interface Role {
   name: string;
   description: string;
   is_system: boolean;
+  user_count?: number;
   permissions: Record<string, Scope>;
+}
+
+export type PermissionAction = "view" | "create" | "edit" | "delete" | "approve" | "assign";
+export const PERMISSION_ACTIONS: PermissionAction[] = ["view", "create", "edit", "delete", "approve", "assign"];
+
+export interface Permission {
+  key: string;
+  module: string;
+  action: PermissionAction;
+  description: string;
 }
 
 export interface AuditEntry {
@@ -138,8 +158,10 @@ export interface Dashboard {
   };
   bookings?: {
     scope: Scope;
-    in_progress: number;
+    pending: number;
+    processing: number;
     confirmed: number;
+    awaiting_booking: number;
     rooms_unconfirmed: number;
     rooms_unnamed: number;
     rooming_due: {

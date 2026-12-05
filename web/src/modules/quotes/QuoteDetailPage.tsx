@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { blocksApi, LINE_KINDS, quotesApi, type Quote, type QuoteAction, type QuoteLine } from "../../api/hotels";
+import { bookingsApi } from "../../api/bookings";
 import { useAuth } from "../../auth/AuthProvider";
 import { can } from "../../auth/permissions";
 import { Badge, Card, Dialog, ErrorMessage, Notice, PageHeader, useLang } from "../../components/ui";
@@ -26,6 +27,7 @@ export function QuoteDetailPage() {
   const [addingService, setAddingService] = useState(false);
   const [editingLine, setEditingLine] = useState<QuoteLine | null>(null);
   const [editingTerms, setEditingTerms] = useState(false);
+  const [booking, setBooking] = useState(false);
   const canWrite = can(me, "packages.write");
   const seesCost = can(me, "pricing.cost.read");
 
@@ -99,6 +101,11 @@ export function QuoteDetailPage() {
               <Link className="button button-primary" to={`/bookings/${q.booking_id}`}>
                 {t("bookings.deal_booking")}
               </Link>
+            )}
+            {!q.booking_id && q.status === "accepted" && can(me, "bookings.create") && (
+              <button type="button" className="button button-primary" onClick={() => setBooking(true)}>
+                {t("bookings.create")}
+              </button>
             )}
             <button type="button" className="button button-ghost" onClick={() => window.print()}>
               {t("quotes.print")}
@@ -298,6 +305,21 @@ export function QuoteDetailPage() {
               setAddingService(false);
               setEditingLine(null);
               await saved(next, t("quotes.line_saved"));
+            }}
+          />
+        )}
+      </Dialog>
+      <Dialog open={booking} title={t("bookings.create_title")} onClose={() => setBooking(false)}>
+        {booking && (
+          <CreateBookingForm
+            quote={q}
+            onCancel={() => setBooking(false)}
+            onDone={async (bookingId) => {
+              setBooking(false);
+              await queryClient.invalidateQueries({ queryKey: ["quotes"] });
+              await queryClient.invalidateQueries({ queryKey: ["bookings"] });
+              await queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+              navigate(`/bookings/${bookingId}`);
             }}
           />
         )}
@@ -527,6 +549,67 @@ function TermsForm({ quote, onDone, onCancel }: { quote: Quote; onDone: (q: Quot
         </button>
         <button type="submit" className="button button-primary" disabled={save.isPending}>
           {t("common.save")}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+// Sales books the deal once the client has paid: a deposit or the full amount. The booking then
+// waits for the booking team to pick it up.
+function CreateBookingForm({ quote, onDone, onCancel }: { quote: Quote; onDone: (bookingId: string) => void; onCancel: () => void }) {
+  const { t } = useTranslation();
+  const lng = useLang();
+  const [payment, setPayment] = useState("deposit");
+  const [paid, setPaid] = useState("");
+  const [guests, setGuests] = useState("");
+  const [requests, setRequests] = useState("");
+  const [notes, setNotes] = useState("");
+  const save = useMutation({
+    mutationFn: () =>
+      bookingsApi.create({
+        quote_id: quote.id,
+        payment_status: payment,
+        amount_paid: paid.trim(),
+        guests_expected: intOrNull(guests),
+        special_requests: requests.trim() || null,
+        notes: notes.trim() || null,
+      }),
+    onSuccess: (b) => onDone(b.id),
+  });
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    save.mutate();
+  }
+  return (
+    <form className="form" onSubmit={submit} data-testid="create-booking-form">
+      <p className="muted small">{t("bookings.create_hint", { total: formatMoney(quote.total, quote.currency, lng) })}</p>
+      <ErrorMessage error={save.error} />
+      <div className="form-grid">
+        <SelectInput label={t("bookings.payment_status")} value={payment} onChange={setPayment}>
+          <option value="deposit">{t("bookings.payment.deposit")}</option>
+          <option value="paid">{t("bookings.payment.paid")}</option>
+        </SelectInput>
+        <TextInput
+          label={t("bookings.amount_paid", { currency: quote.currency })}
+          type="number"
+          min="0.01"
+          step="0.01"
+          value={paid}
+          onChange={setPaid}
+          required
+          ltr
+        />
+        <TextInput label={t("bookings.guests_expected")} type="number" min="1" max="100000" value={guests} onChange={setGuests} />
+      </div>
+      <TextArea label={t("bookings.special_requests")} value={requests} onChange={setRequests} rows={3} />
+      <TextArea label={t("common.notes")} value={notes} onChange={setNotes} rows={2} />
+      <div className="form-actions">
+        <button type="button" className="button" onClick={onCancel}>
+          {t("common.cancel")}
+        </button>
+        <button type="submit" className="button button-primary" disabled={save.isPending}>
+          {save.isPending ? t("common.saving") : t("bookings.create")}
         </button>
       </div>
     </form>

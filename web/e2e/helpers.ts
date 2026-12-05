@@ -11,7 +11,7 @@ export function uniqueEmail(prefix: string) {
 
 export async function signIn(page: Page, email: string, password: string) {
   await page.goto("/login");
-  await page.getByLabel(/^(Email|البريد الإلكتروني)$/).fill(email);
+  await page.getByLabel(/^(Email or username|البريد الإلكتروني أو اسم المستخدم)$/).fill(email);
   await page.getByLabel(/^(Password|كلمة المرور)$/).fill(password);
   await page.getByRole("button", { name: /^(Sign in|دخول)$/ }).click();
   await expect(page.getByTestId("card-my-activity")).toBeVisible();

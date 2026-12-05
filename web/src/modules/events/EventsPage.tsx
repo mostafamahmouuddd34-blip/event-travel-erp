@@ -16,6 +16,7 @@ export function EventsPage() {
   const { me } = useAuth();
   const queryClient = useQueryClient();
   const canWrite = can(me, "events.write");
+  const canCreate = can(me, "events.create");
   const canApprove = can(me, "events.approve");
 
   const [search, setSearch] = useState("");
@@ -45,7 +46,7 @@ export function EventsPage() {
         title={t("events.title")}
         subtitle={t("events.subtitle")}
         action={
-          canWrite && (
+          canCreate && (
             <button type="button" className="button button-primary" onClick={() => setEditing("new")}>
               {t("events.add")}
             </button>

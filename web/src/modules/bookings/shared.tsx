@@ -1,15 +1,25 @@
 // Small pieces shared by the booking screens and the dashboard.
 import { useTranslation } from "react-i18next";
-import type { BookingStatus } from "../../api/bookings";
+import type { BookingStatus, PaymentStatus } from "../../api/bookings";
 import { Badge } from "../../components/ui";
 import { formatDate } from "../../i18n/format";
 import type { Locale } from "../../api/types";
 
 export function BookingStatusBadge({ status }: { status: BookingStatus }) {
   const { t } = useTranslation();
-  const tone = status === "confirmed" || status === "completed" ? "good" : status === "in_progress" ? "scope" : "neutral";
+  const tone =
+    status === "confirmed" || status === "completed" ? "good" : status === "processing" ? "scope" : status === "pending" ? "warn" : "neutral";
   return <Badge tone={tone}>{t(`bookings.status.${status}`)}</Badge>;
 }
+
+export function PaymentBadge({ status }: { status: PaymentStatus }) {
+  const { t } = useTranslation();
+  const tone = status === "paid" ? "good" : status === "deposit" ? "scope" : status === "unpaid" ? "warn" : "neutral";
+  return <Badge tone={tone}>{t(`bookings.payment.${status}`)}</Badge>;
+}
+
+// Still with the booking team: pending (waiting to be picked up) or processing.
+export const isOpen = (status: BookingStatus) => status === "pending" || status === "processing";
 
 // Whole days from today to a YYYY-MM-DD date, in the viewer's own calendar.
 export function daysUntil(date: string, today = new Date()): number {

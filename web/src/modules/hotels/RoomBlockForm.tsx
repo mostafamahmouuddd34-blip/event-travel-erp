@@ -45,11 +45,17 @@ export function RoomBlockForm({
   });
   const set = (key: keyof typeof f) => (value: string) => setF((cur) => ({ ...cur, [key]: value }));
 
-  const hotels = useQuery({ queryKey: ["hotels", "picker"], queryFn: () => hotelsApi.list({ active: 1 }), enabled: !hotelId && !block });
   const events = useQuery({
     queryKey: ["events", "for-blocks"],
     queryFn: () => eventsApi.list({ upcoming: 1, status: "approved" }),
     enabled: !eventId && !block,
+  });
+  // Hotels in the show's city are listed first.
+  const nearCity = events.data?.find((e) => e.id === f.event_id)?.city ?? "";
+  const hotels = useQuery({
+    queryKey: ["hotels", "picker", nearCity],
+    queryFn: () => hotelsApi.list({ active: 1, near_city: nearCity }),
+    enabled: !hotelId && !block,
   });
 
   // When an event is picked, suggest the night before it starts to the day it ends.
@@ -108,7 +114,9 @@ export function RoomBlockForm({
             <option value="">{t("hotels.choose_hotel")}</option>
             {hotels.data?.map((h) => (
               <option key={h.id} value={h.id}>
-                {h.name} · {h.city}
+                {h.name} · {[h.city, h.state].filter(Boolean).join(", ")}
+                {nearCity && h.city.toLowerCase() === nearCity.toLowerCase() ? ` · ${t("hotels.in_show_city")}` : ""}
+                {h.is_demo ? ` · ${t("demo.badge")}` : ""}
               </option>
             ))}
           </SelectInput>

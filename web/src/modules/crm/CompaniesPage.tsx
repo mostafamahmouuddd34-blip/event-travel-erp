@@ -14,7 +14,7 @@ export function CompaniesPage() {
   const lng = useLang();
   const { me } = useAuth();
   const navigate = useNavigate();
-  const canWrite = can(me, "crm.write");
+  const canCreate = can(me, "crm.create");
   const [search, setSearch] = useState("");
   const [mine, setMine] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -31,7 +31,7 @@ export function CompaniesPage() {
         title={t("crm.title")}
         subtitle={t("crm.subtitle")}
         action={
-          canWrite && (
+          canCreate && (
             <button type="button" className="button button-primary" onClick={() => setCreating(true)}>
               {t("crm.add")}
             </button>

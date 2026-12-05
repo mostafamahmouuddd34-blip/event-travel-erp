@@ -57,6 +57,7 @@ export function AccountPage() {
       setNext("");
       setConfirm("");
       setPasswordMessage(t("account.password_changed"));
+      if (me?.must_change_password) await refresh();
     } catch (e) {
       setPasswordError(e);
     } finally {
@@ -67,6 +68,11 @@ export function AccountPage() {
   return (
     <div>
       <PageHeader title={t("account.title")} />
+      {me?.must_change_password && (
+        <div className="alert alert-warn" role="alert" data-testid="must-change-password">
+          {t("account.must_change_password")}
+        </div>
+      )}
       <div className="grid grid-2">
         <Card title={t("account.profile")}>
           <form className="form" onSubmit={saveProfile}>
@@ -75,6 +81,16 @@ export function AccountPage() {
             <Field label={t("account.email")}>
               {(id) => <input id={id} value={me?.email ?? ""} disabled dir="ltr" />}
             </Field>
+            {me?.username && (
+              <Field label={t("users.username")}>
+                {(id) => <input id={id} value={me.username ?? ""} disabled dir="ltr" />}
+              </Field>
+            )}
+            {me?.job_title && (
+              <Field label={t("users.job_title")}>
+                {(id) => <input id={id} value={me.job_title ?? ""} disabled />}
+              </Field>
+            )}
             <Field label={t("account.full_name")}>
               {(id) => <input id={id} required value={fullName} onChange={(e) => setFullName(e.target.value)} />}
             </Field>

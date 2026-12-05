@@ -4,7 +4,7 @@ import { apiToken, createUser, ensureEnglish, owner, signIn, uniqueEmail } from 
 test("wrong password shows a clear error and stays on sign-in", async ({ page }) => {
   await page.goto("/");
   await expect(page).toHaveURL(/\/login$/);
-  await page.getByLabel(/^(Email|البريد الإلكتروني)$/).fill(owner.email);
+  await page.getByLabel(/^(Email or username|البريد الإلكتروني أو اسم المستخدم)$/).fill(owner.email);
   await page.getByLabel(/^(Password|كلمة المرور)$/).fill("definitely-wrong-password");
   await page.getByRole("button", { name: /^(Sign in|دخول)$/ }).click();
   await expect(page.getByRole("alert")).toContainText(/incorrect|غير صحيحة/);

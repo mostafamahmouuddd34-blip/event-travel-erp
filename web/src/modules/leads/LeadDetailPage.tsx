@@ -35,7 +35,7 @@ export function LeadDetailPage() {
 
   const canWrite = can(me, "leads.write");
   const canAssign = can(me, "leads.assign");
-  const canConvert = canWrite && can(me, "crm.write") && can(me, "pipeline.write");
+  const canConvert = canWrite && can(me, "crm.create") && can(me, "pipeline.create");
   const assignees = useAssignees("leads", canAssign);
 
   const refresh = async (saved: Lead) => {

@@ -2,16 +2,25 @@ import { useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { bookingsApi, freeRooms, roomsOf, type Booking, type BookingAction, type BookingRoom, type Guest } from "../../api/bookings";
+import {
+  bookingsApi,
+  freeRooms,
+  PAYMENT_STATUSES,
+  roomsOf,
+  type Booking,
+  type BookingAction,
+  type BookingRoom,
+  type Guest,
+} from "../../api/bookings";
 import { useAuth } from "../../auth/AuthProvider";
 import { can } from "../../auth/permissions";
-import { Badge, Card, Dialog, ErrorMessage, Notice, PageHeader, useLang } from "../../components/ui";
+import { Badge, Card, DemoBadge, Dialog, ErrorMessage, Notice, PageHeader, useLang } from "../../components/ui";
 import { intOrNull, orNull, SelectInput, TextArea, TextInput } from "../../components/inputs";
 import { countryName, formatDateRange, formatDateTime, formatMoney } from "../../i18n/format";
 import { ReasonForm } from "../leads/LeadDetailPage";
 import { CountrySelect, useAssignees } from "../sales/shared";
-import { Stars } from "../hotels/shared";
-import { BookingStatusBadge, DueDate } from "./shared";
+import { hotelPlace, Stars } from "../hotels/shared";
+import { BookingStatusBadge, DueDate, isOpen, PaymentBadge } from "./shared";
 
 type Editing =
   | { kind: "room"; room: BookingRoom }
@@ -31,7 +40,10 @@ export function BookingDetailPage() {
   const booking = useQuery({ queryKey: key, queryFn: () => bookingsApi.get(id) });
   const [notice, setNotice] = useState<string | null>(null);
   const [editing, setEditing] = useState<Editing>(null);
+  // The server checks each of these again; they only decide which buttons to show.
   const canWrite = can(me, "bookings.write");
+  const canProcess = can(me, "bookings.approve");
+  const canCancel = can(me, "bookings.delete");
 
   const saved = async (b: Booking, message?: string) => {
     queryClient.setQueryData(["bookings", "detail", b.id], b);
@@ -56,7 +68,7 @@ export function BookingDetailPage() {
   const b = booking.data;
   const rooms = b.rooms ?? [];
   const guests = b.guests ?? [];
-  const open = b.status === "in_progress" || b.status === "confirmed";
+  const open = isOpen(b.status) || b.status === "confirmed";
   const editable = open && canWrite;
   const unassigned = guests.filter((g) => !g.booking_room_id);
   const anyConfirmed = rooms.some((r) => r.confirmation_no && r.rooms > 0);
@@ -76,15 +88,16 @@ export function BookingDetailPage() {
         subtitle={`${b.opportunity.company.name}${b.opportunity.event ? ` · ${b.opportunity.event.name}` : ""}`}
         action={
           <div className="action-row" data-testid="booking-actions">
-            {canWrite && b.status === "in_progress" && button("confirm", t("bookings.actions.confirm"), true)}
-            {canWrite && b.status === "confirmed" && button("reopen", t("bookings.actions.reopen"))}
-            {canWrite && b.status === "confirmed" && button("complete", t("bookings.actions.complete"))}
+            {canProcess && b.status === "pending" && button("start", t("bookings.actions.start"), true)}
+            {canProcess && b.status === "processing" && button("confirm", t("bookings.actions.confirm"), true)}
+            {canProcess && b.status === "confirmed" && button("reopen", t("bookings.actions.reopen"))}
+            {canProcess && b.status === "confirmed" && button("complete", t("bookings.actions.complete"))}
             {anyConfirmed && b.status !== "cancelled" && (
               <Link className="button" to={`/bookings/${b.id}/vouchers`}>
                 {t("bookings.vouchers")}
               </Link>
             )}
-            {editable && (
+            {open && canCancel && (
               <button type="button" className="button button-ghost" onClick={() => setEditing({ kind: "cancel" })}>
                 {t("bookings.actions.cancel")}
               </button>
@@ -93,10 +106,16 @@ export function BookingDetailPage() {
         }
       />
       {notice && <Notice>{notice}</Notice>}
+      {b.is_demo && (
+        <div className="alert alert-demo" role="note">
+          <DemoBadge /> {t("demo.booking_notice")}
+        </div>
+      )}
       <ErrorMessage error={act.error ?? removeGuest.error ?? download.error} />
 
       <div className="quote-status" data-testid="booking-status">
         <BookingStatusBadge status={b.status} />
+        <PaymentBadge status={b.payment_status} />
         {b.rooms_total > 0 && (
           <>
             <Badge tone={b.rooms_confirmed >= b.rooms_total ? "good" : "warn"}>
@@ -107,7 +126,8 @@ export function BookingDetailPage() {
             </Badge>
           </>
         )}
-        {b.status === "in_progress" && b.rooming_due && (
+        {b.status === "pending" && <span className="muted small">{t("bookings.pending_hint")}</span>}
+        {isOpen(b.status) && b.rooming_due && (
           <span className="small">
             {t("bookings.names_due")}: <DueDate date={b.rooming_due} lng={lng} />
           </span>
@@ -127,6 +147,8 @@ export function BookingDetailPage() {
                     <div className="room-set-head">
                       <div>
                         <strong>{r.room_block.hotel.name}</strong> <Stars count={r.room_block.hotel.stars} />
+                        {r.room_block.hotel.is_demo && <> <DemoBadge /></>}
+                        <div className="muted small">{hotelPlace(r.room_block.hotel, lng)}</div>
                         <div className="muted small">
                           {r.room_block.room_type} · <bdi>{formatDateRange(r.room_block.check_in, r.room_block.check_out, lng)}</bdi>
                           {r.room_block.breakfast && ` · ${t("hotels.with_breakfast")}`}
@@ -155,7 +177,7 @@ export function BookingDetailPage() {
                       <dd>{t("bookings.of_rooms", { done: r.named_rooms, total: r.rooms })}</dd>
                       <dt>{t("bookings.names_due")}</dt>
                       <dd>
-                        <DueDate date={r.rooming_due} done={b.status !== "in_progress"} lng={lng} />
+                        <DueDate date={r.rooming_due} done={!isOpen(b.status)} lng={lng} />
                       </dd>
                     </dl>
                   </li>
@@ -303,6 +325,25 @@ export function BookingDetailPage() {
           testId="booking-details"
         >
           <dl className="facts">
+            <dt>{t("bookings.reference")}</dt>
+            <dd className="mono">{b.label}</dd>
+            <dt>{t("bookings.payment_status")}</dt>
+            <dd>
+              <PaymentBadge status={b.payment_status} />{" "}
+              <span className="small">
+                {t("bookings.paid_of", {
+                  paid: formatMoney(b.amount_paid, b.quote.currency, lng),
+                  total: formatMoney(b.quote.total, b.quote.currency, lng),
+                })}
+              </span>
+            </dd>
+            <dt>{t("bookings.guests_expected")}</dt>
+            <dd>
+              {b.guests_expected ?? "—"}
+              {b.guest_count > 0 && <span className="muted small"> · {t("bookings.guests_named", { count: b.guest_count })}</span>}
+            </dd>
+            <dt>{t("bookings.stay")}</dt>
+            <dd>{b.check_in && b.check_out ? <bdi>{formatDateRange(b.check_in, b.check_out, lng)}</bdi> : "—"}</dd>
             <dt>{t("quotes.client")}</dt>
             <dd>
               <Link to={`/companies/${b.opportunity.company.id}`}>{b.opportunity.company.name}</Link>
@@ -324,6 +365,15 @@ export function BookingDetailPage() {
                 </dd>
               </>
             )}
+            {b.lead && (
+              <>
+                <dt>{t("bookings.lead")}</dt>
+                <dd>
+                  <Link to={`/leads/${b.lead.id}`}>{b.lead.company_name}</Link>
+                  {b.lead.contact_name && <span className="muted small"> · {b.lead.contact_name}</span>}
+                </dd>
+              </>
+            )}
             <dt>{t("bookings.deal")}</dt>
             <dd>
               <Link to={`/pipeline/${b.opportunity.id}`}>{b.opportunity.title}</Link>
@@ -333,7 +383,7 @@ export function BookingDetailPage() {
               <Link to={`/quotes/${b.quote.id}`}>Q-{b.quote.number}{b.quote.version > 1 ? ` v${b.quote.version}` : ""}</Link>
               <span className="muted small"> · {formatMoney(b.quote.total, b.quote.currency, lng)}</span>
             </dd>
-            <dt>{t("pipeline.owner")}</dt>
+            <dt>{t("bookings.sales_agent")}</dt>
             <dd>{b.owner.full_name}</dd>
             <dt>{t("bookings.assignee")}</dt>
             <dd>{b.assignee?.full_name ?? <span className="muted">{t("bookings.nobody")}</span>}</dd>
@@ -346,7 +396,18 @@ export function BookingDetailPage() {
               </>
             )}
           </dl>
-          {b.notes && <p className="notes">{b.notes}</p>}
+          {b.special_requests && (
+            <>
+              <h3>{t("bookings.special_requests")}</h3>
+              <p className="notes">{b.special_requests}</p>
+            </>
+          )}
+          {b.notes && (
+            <>
+              <h3>{t("common.notes")}</h3>
+              <p className="notes">{b.notes}</p>
+            </>
+          )}
         </Card>
       </div>
 
@@ -594,11 +655,25 @@ function ImportForm({ booking, onDone, onCancel }: { booking: Booking; onDone: (
 
 function DetailsForm({ booking, onDone, onCancel }: { booking: Booking; onDone: (b: Booking) => void; onCancel: () => void }) {
   const { t } = useTranslation();
-  const assignees = useAssignees("bookings");
+  const { me } = useAuth();
+  const canAssign = can(me, "bookings.assign");
+  const assignees = useAssignees("bookings", canAssign);
   const [assignee, setAssignee] = useState(booking.assignee?.id ?? "");
   const [notes, setNotes] = useState(booking.notes ?? "");
+  const [payment, setPayment] = useState<string>(booking.payment_status);
+  const [paid, setPaid] = useState(String(Number(booking.amount_paid)));
+  const [guests, setGuests] = useState(booking.guests_expected?.toString() ?? "");
+  const [requests, setRequests] = useState(booking.special_requests ?? "");
   const save = useMutation({
-    mutationFn: () => bookingsApi.update(booking.id, { assignee_id: orNull(assignee), notes: orNull(notes) }),
+    mutationFn: () =>
+      bookingsApi.update(booking.id, {
+        ...(canAssign ? { assignee_id: orNull(assignee) } : {}),
+        notes: orNull(notes),
+        payment_status: payment,
+        amount_paid: paid.trim() === "" ? "0" : paid.trim(),
+        guests_expected: intOrNull(guests),
+        special_requests: orNull(requests),
+      }),
     onSuccess: onDone,
   });
   function submit(e: FormEvent) {
@@ -608,15 +683,29 @@ function DetailsForm({ booking, onDone, onCancel }: { booking: Booking; onDone: 
   return (
     <form className="form" onSubmit={submit} data-testid="details-form">
       <ErrorMessage error={save.error ?? assignees.error} />
-      <SelectInput label={t("bookings.assignee")} value={assignee} onChange={setAssignee}>
-        <option value="">{t("bookings.nobody")}</option>
-        {assignees.data?.map((u) => (
-          <option key={u.id} value={u.id}>
-            {u.full_name}
-          </option>
-        ))}
-      </SelectInput>
-      <TextArea label={t("common.notes")} value={notes} onChange={setNotes} rows={4} />
+      <div className="form-grid">
+        <SelectInput label={t("bookings.payment_status")} value={payment} onChange={setPayment}>
+          {PAYMENT_STATUSES.map((p) => (
+            <option key={p} value={p}>
+              {t(`bookings.payment.${p}`)}
+            </option>
+          ))}
+        </SelectInput>
+        <TextInput label={t("bookings.amount_paid", { currency: booking.quote.currency })} type="number" min="0" step="0.01" value={paid} onChange={setPaid} ltr />
+        <TextInput label={t("bookings.guests_expected")} type="number" min="1" max="100000" value={guests} onChange={setGuests} />
+        {canAssign && (
+          <SelectInput label={t("bookings.assignee")} value={assignee} onChange={setAssignee}>
+            <option value="">{t("bookings.nobody")}</option>
+            {assignees.data?.map((u) => (
+              <option key={u.id} value={u.id}>
+                {u.full_name}
+              </option>
+            ))}
+          </SelectInput>
+        )}
+      </div>
+      <TextArea label={t("bookings.special_requests")} value={requests} onChange={setRequests} rows={3} />
+      <TextArea label={t("common.notes")} value={notes} onChange={setNotes} rows={3} />
       <FormButtons busy={save.isPending} onCancel={onCancel} label={t("common.save")} />
     </form>
   );

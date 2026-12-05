@@ -5,12 +5,11 @@ import { useTranslation } from "react-i18next";
 import { hotelsApi, type RoomBlock } from "../../api/hotels";
 import { useAuth } from "../../auth/AuthProvider";
 import { can } from "../../auth/permissions";
-import { Badge, Card, Dialog, ErrorMessage, Notice, PageHeader, useLang } from "../../components/ui";
-import { countryName } from "../../i18n/format";
+import { Badge, Card, DemoBadge, Dialog, ErrorMessage, Notice, PageHeader, useLang } from "../../components/ui";
 import { BlocksTable } from "./BlocksTable";
 import { HotelForm } from "./HotelForm";
 import { RoomBlockForm } from "./RoomBlockForm";
-import { Stars } from "./shared";
+import { hotelPlace, Stars } from "./shared";
 
 export function HotelDetailPage() {
   const { id = "" } = useParams();
@@ -24,6 +23,7 @@ export function HotelDetailPage() {
   const [editBlock, setEditBlock] = useState<RoomBlock | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const canWrite = can(me, "hotels.write");
+  const canCreate = can(me, "hotels.create");
   const seesCost = can(me, "pricing.cost.read");
 
   if (hotel.isPending) return <p role="status">{t("common.loading")}</p>;
@@ -38,14 +38,16 @@ export function HotelDetailPage() {
       </p>
       <PageHeader
         title={h.name}
-        subtitle={[h.city, countryName(h.country, lng)].join(", ")}
+        subtitle={hotelPlace(h, lng)}
         action={
-          canWrite && (
+          (canWrite || canCreate) && (
             <div className="action-row">
-              <button type="button" className="button" onClick={() => setEditing(true)}>
-                {t("common.edit")}
-              </button>
-              {h.active && (
+              {canWrite && (
+                <button type="button" className="button" onClick={() => setEditing(true)}>
+                  {t("common.edit")}
+                </button>
+              )}
+              {canCreate && h.active && (
                 <button type="button" className="button button-primary" onClick={() => setAdding(true)}>
                   {t("hotels.add_block")}
                 </button>
@@ -71,8 +73,19 @@ export function HotelDetailPage() {
             <dd>{h.stars ? <Stars count={h.stars} /> : "—"}</dd>
             <dt>{t("common.status")}</dt>
             <dd>{h.active ? <Badge tone="good">{t("common.active")}</Badge> : <Badge>{t("common.inactive")}</Badge>}</dd>
+            {h.is_demo && (
+              <>
+                <dt>{t("demo.label")}</dt>
+                <dd>
+                  <DemoBadge /> <span className="muted small">{t("demo.hint")}</span>
+                </dd>
+              </>
+            )}
             <dt>{t("hotels.address")}</dt>
-            <dd>{h.address ?? "—"}</dd>
+            <dd>
+              {h.address ?? "—"}
+              <div className="muted small">{[hotelPlace(h, lng), h.postal_code].filter(Boolean).join(" ")}</div>
+            </dd>
             <dt>{t("hotels.contact_name")}</dt>
             <dd>{h.contact_name ?? "—"}</dd>
             <dt>{t("common.email")}</dt>

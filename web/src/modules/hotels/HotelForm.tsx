@@ -15,6 +15,8 @@ export function HotelForm({ hotel, onDone, onCancel }: { hotel: Hotel | null; on
     city: hotel?.city ?? "",
     country: hotel?.country ?? "",
     address: hotel?.address ?? "",
+    state: hotel?.state ?? "",
+    postal_code: hotel?.postal_code ?? "",
     stars: hotel?.stars?.toString() ?? "",
     contact_name: hotel?.contact_name ?? "",
     email: hotel?.email ?? "",
@@ -22,6 +24,7 @@ export function HotelForm({ hotel, onDone, onCancel }: { hotel: Hotel | null; on
     website: hotel?.website ?? "",
     notes: hotel?.notes ?? "",
     active: hotel?.active ?? true,
+    is_demo: hotel?.is_demo ?? false,
   });
   const set = (key: keyof typeof f) => (value: string) => setF((cur) => ({ ...cur, [key]: value }));
 
@@ -40,6 +43,8 @@ export function HotelForm({ hotel, onDone, onCancel }: { hotel: Hotel | null; on
       city: f.city.trim(),
       country: f.country,
       address: orNull(f.address),
+      state: orNull(f.state),
+      postal_code: orNull(f.postal_code),
       stars: intOrNull(f.stars),
       contact_name: orNull(f.contact_name),
       email: orNull(f.email),
@@ -47,6 +52,7 @@ export function HotelForm({ hotel, onDone, onCancel }: { hotel: Hotel | null; on
       website: orNull(f.website),
       notes: orNull(f.notes),
       active: f.active,
+      is_demo: f.is_demo,
     });
   }
 
@@ -66,6 +72,8 @@ export function HotelForm({ hotel, onDone, onCancel }: { hotel: Hotel | null; on
           ))}
         </SelectInput>
         <TextInput label={t("hotels.address")} value={f.address} onChange={set("address")} maxLength={300} />
+        <TextInput label={t("hotels.state")} value={f.state} onChange={set("state")} maxLength={100} />
+        <TextInput label={t("hotels.postal_code")} value={f.postal_code} onChange={set("postal_code")} ltr maxLength={20} />
         <TextInput label={t("hotels.contact_name")} value={f.contact_name} onChange={set("contact_name")} />
         <TextInput label={t("common.email")} type="email" value={f.email} onChange={set("email")} ltr maxLength={254} />
         <TextInput label={t("common.phone")} type="tel" value={f.phone} onChange={set("phone")} ltr maxLength={40} />
@@ -78,6 +86,13 @@ export function HotelForm({ hotel, onDone, onCancel }: { hotel: Hotel | null; on
           {t("hotels.active")}
         </label>
       )}
+      <label className="checkbox">
+        <input type="checkbox" checked={f.is_demo} onChange={(e) => setF((cur) => ({ ...cur, is_demo: e.target.checked }))} />
+        <span>
+          {t("demo.mark")}
+          <small className="hint block">{t("demo.mark_hint")}</small>
+        </span>
+      </label>
       <div className="form-actions">
         <button type="button" className="button" onClick={onCancel}>
           {t("common.cancel")}

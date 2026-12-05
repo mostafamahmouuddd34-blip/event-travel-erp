@@ -19,6 +19,7 @@ export function InventoryPage() {
   const queryClient = useQueryClient();
   const seesCost = can(me, "pricing.cost.read");
   const canWrite = can(me, "hotels.write") && seesCost;
+  const canCreate = can(me, "hotels.create") && seesCost;
   const [eventId, setEventId] = useState("");
   const [status, setStatus] = useState("");
   const [adding, setAdding] = useState(false);
@@ -48,7 +49,7 @@ export function InventoryPage() {
         title={t("inventory.title")}
         subtitle={t("inventory.subtitle")}
         action={
-          canWrite && (
+          canCreate && (
             <button type="button" className="button button-primary" onClick={() => setAdding(true)}>
               {t("hotels.add_block")}
             </button>

@@ -2,9 +2,12 @@
 import { api, ApiError, tokenStore } from "./client";
 import type { PersonRef } from "./sales";
 
-export const BOOKING_STATUSES = ["in_progress", "confirmed", "completed", "cancelled"] as const;
+export const BOOKING_STATUSES = ["pending", "processing", "confirmed", "completed", "cancelled"] as const;
 export type BookingStatus = (typeof BOOKING_STATUSES)[number];
-export type BookingAction = "confirm" | "reopen" | "complete" | "cancel" | "assign";
+export const PAYMENT_STATUSES = ["unpaid", "deposit", "paid", "refunded"] as const;
+export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
+// start, confirm, reopen and complete move a booking along; assign seats guests without a room.
+export type BookingAction = "start" | "confirm" | "reopen" | "complete" | "cancel" | "assign";
 
 export interface BookingRoom {
   id: string;
@@ -28,10 +31,13 @@ export interface BookingRoom {
       name: string;
       stars: number | null;
       city: string;
+      state: string | null;
+      postal_code: string | null;
       country: string;
       address: string | null;
       phone: string | null;
       email: string | null;
+      is_demo: boolean;
     };
   };
 }
@@ -56,6 +62,13 @@ export interface Booking {
   status: BookingStatus;
   notes: string | null;
   cancel_reason: string | null;
+  payment_status: PaymentStatus;
+  amount_paid: string;
+  guests_expected: number | null;
+  special_requests: string | null;
+  // Sample record for demonstration, never a real booking.
+  is_demo: boolean;
+  started_at: string | null;
   confirmed_at: string | null;
   cancelled_at: string | null;
   completed_at: string | null;
@@ -68,6 +81,7 @@ export interface Booking {
   check_out: string | null;
   rooming_due: string | null;
   quote: { id: string; number: number; version: number; total: string; currency: string };
+  lead: { id: string; company_name: string; contact_name: string | null } | null;
   opportunity: {
     id: string;
     title: string;
@@ -90,6 +104,7 @@ const id = (value: string) => encodeURIComponent(value);
 
 export const bookingsApi = {
   list: (query?: Query) => api<{ data: Booking[] }>("/bookings", { query }).then((r) => r.data),
+  create: (input: Input) => api<Booking>("/bookings", { method: "POST", body: input }),
   get: (bookingId: string) => api<Booking>(`/bookings/${id(bookingId)}`),
   update: (bookingId: string, input: Input) => api<Booking>(`/bookings/${id(bookingId)}`, { method: "PATCH", body: input }),
   updateRoom: (bookingId: string, roomId: string, input: Input) =>

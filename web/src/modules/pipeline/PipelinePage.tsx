@@ -30,6 +30,7 @@ export function PipelinePage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const canWrite = can(me, "pipeline.write");
+  const canCreate = can(me, "pipeline.create");
   const [mine, setMine] = useState(false);
   const [search, setSearch] = useState("");
   const [showClosed, setShowClosed] = useState(false);
@@ -78,7 +79,7 @@ export function PipelinePage() {
         title={t("pipeline.title")}
         subtitle={t("pipeline.subtitle")}
         action={
-          canWrite && (
+          canCreate && (
             <button type="button" className="button button-primary" onClick={() => setCreating(true)}>
               {t("pipeline.add")}
             </button>

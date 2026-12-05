@@ -52,7 +52,7 @@
   "login": {
     "title": "Sign in",
     "subtitle": "Use your work email and password.",
-    "email": "Email",
+    "email": "Email or username",
     "password": "Password",
     "submit": "Sign in",
     "submitting": "Signing in…"
@@ -60,7 +60,7 @@
   "errors": {
     "generic": "Something went wrong. Please try again.",
     "network_error": "The server could not be reached. Check your connection.",
-    "invalid_credentials": "Email or password is incorrect.",
+    "invalid_credentials": "Email, username or password is incorrect.",
     "account_locked": "Too many failed attempts. The account is locked for a few minutes.",
     "unauthenticated": "Your session has ended. Please sign in again.",
     "forbidden_title": "No access",
@@ -111,7 +111,18 @@
     "stay_not_over": "A booking can be completed once the guests have checked out.",
     "booking_locked": "A cancelled or completed booking cannot be changed.",
     "too_many_guests": "A booking holds up to 2,000 guests.",
-    "invalid_row": "A line in the pasted list is not valid."
+    "invalid_row": "A line in the pasted list is not valid.",
+    "payment_required": "Record the client's payment (a deposit or full payment) before creating the booking.",
+    "quote_not_accepted": "Only a quote the client accepted can be booked.",
+    "booking_exists": "This quote already has a booking.",
+    "owner_protected": "Only an Owner can change an Owner's account.",
+    "role_protected": "This role cannot be changed or removed this way.",
+    "role_in_use": "Move the people who have this role to another role first.",
+    "role_exists": "A role with this name already exists.",
+    "unknown_permission": "One or more permissions do not exist.",
+    "username_taken": "Someone already uses this username.",
+    "invalid_username": "Usernames are 3 to 40 characters: letters a-z, digits, dots, dashes and underscores.",
+    "use_change_password": "Change your own password from your account page."
   },
   "scopes": {
     "own": "Own records",
@@ -149,21 +160,25 @@
     "operations_agent": "Operations Agent",
     "accountant": "Accountant",
     "finance_manager": "Finance Manager",
-    "hr_officer": "HR Officer"
+    "hr_officer": "HR Officer",
+    "sales_support": "Sales Support",
+    "booking_agent": "Booking Agent",
+    "back_office": "Back Office",
+    "administrator": "Administrator"
   },
   "perms": {
     "users.read": "View staff accounts",
-    "users.manage": "Create and edit staff accounts and roles",
+    "users.manage": "Edit staff accounts, roles and passwords",
     "roles.read": "View roles and permissions",
     "audit.read": "View the audit log",
     "events.read": "View exhibitions and trade shows",
-    "events.write": "Create and edit events",
+    "events.write": "Edit events",
     "events.approve": "Approve events for sourcing and sales",
     "leads.read": "View leads",
-    "leads.write": "Create, import and edit leads",
+    "leads.write": "Edit leads",
     "leads.assign": "Assign and reassign leads",
     "hotels.read": "View hotels and room blocks",
-    "hotels.write": "Manage hotels, contracts and room blocks",
+    "hotels.write": "Edit hotels, contracts and room blocks",
     "pricing.read": "View sell prices and rate cards",
     "pricing.cost.read": "View supplier cost and margins",
     "pricing.write": "Edit price rules and rate cards",
@@ -172,17 +187,30 @@
     "crm.read": "View companies and contacts",
     "crm.write": "Edit companies, contacts and activities",
     "pipeline.read": "View opportunities",
-    "pipeline.write": "Create and edit opportunities",
+    "pipeline.write": "Edit opportunities",
     "packages.read": "View packages and quotes",
-    "packages.write": "Build packages and quotes",
+    "packages.write": "Edit and send quotes",
     "packages.approve": "Approve quotes",
     "bookings.read": "View bookings and rooming lists",
-    "bookings.write": "Create and change bookings",
+    "bookings.write": "Edit bookings: payment, rooms, guests, notes",
     "finance.read": "View invoices and payments",
     "finance.write": "Issue invoices and record payments",
     "finance.refund.approve": "Approve refunds and write-offs",
     "hr.read": "View employee records",
-    "hr.write": "Edit employee records, targets and leave"
+    "hr.write": "Edit employee records, targets and leave",
+    "users.create": "Add staff accounts",
+    "users.delete": "Deactivate and reactivate staff accounts",
+    "roles.manage": "Create and change roles, give extra permissions",
+    "events.create": "Create events",
+    "leads.create": "Create and import leads",
+    "hotels.create": "Add hotels and room blocks",
+    "crm.create": "Add companies and contacts",
+    "pipeline.create": "Create opportunities",
+    "packages.create": "Create quotes",
+    "bookings.create": "Create a booking from an accepted, paid quote",
+    "bookings.approve": "Process bookings: start, confirm, complete, reopen",
+    "bookings.assign": "Assign bookings to a booking agent",
+    "bookings.delete": "Cancel bookings"
   },
   "actions": {
     "auth.login": "Signed in",
@@ -243,7 +271,13 @@
     "booking.confirm": "Confirmed booking",
     "booking.reopen": "Reopened booking",
     "booking.complete": "Completed booking",
-    "booking.cancel": "Cancelled booking"
+    "booking.cancel": "Cancelled booking",
+    "booking.create": "Created booking",
+    "booking.start": "Started processing booking",
+    "role.create": "Created role",
+    "role.update": "Changed role",
+    "role.delete": "Removed role",
+    "user.password_reset": "Reset password"
   },
   "dashboard": {
     "welcome": "Welcome, {{name}}",
@@ -299,12 +333,14 @@
     "releasing_soon": "Release dates coming up",
     "no_releases": "No release dates in the next 45 days.",
     "bookings": "Bookings",
-    "bookings_open": "In progress",
+    "bookings_open": "Being processed",
     "bookings_confirmed": "Confirmed",
     "rooms_unconfirmed": "Rooms waiting for hotels",
     "rooms_unnamed": "Rooms without names",
     "rooming_due": "Rooming lists due soon",
-    "no_rooming_due": "No rooming lists due in the next two weeks."
+    "no_rooming_due": "No rooming lists due in the next two weeks.",
+    "bookings_pending": "Waiting for the booking team",
+    "awaiting_booking": "Accepted deals to book"
   },
   "users": {
     "title": "Staff",
@@ -334,14 +370,58 @@
     "created": "Account created for {{name}}.",
     "updated": "Changes saved for {{name}}.",
     "view_only": "You can view staff but not change them.",
-    "you": "You"
+    "you": "You",
+    "username": "Username",
+    "username_hint": "Optional. They can sign in with it or with their email. Letters, digits, dots, dashes.",
+    "job_title": "Job title",
+    "extra_permissions": "Extra permissions",
+    "extra_permissions_hint": "Access for this person on top of their roles, for exceptions. Prefer changing a role when several people need it.",
+    "no_extra_permissions": "None. This person has only what their roles give.",
+    "add_permission": "Add a permission…",
+    "add_grant": "Add",
+    "remove_permission": "Remove {{name}}",
+    "generate_password": "Reset password",
+    "generate_password_hint": "Creates a temporary password and signs them out. They choose a new one at next sign-in.",
+    "temporary_password": "Temporary password:",
+    "temporary_password_hint": "Shown only now. Give it to them privately.",
+    "job_and_username": "Job title and username",
+    "filter_role": "Role"
   },
   "rolesPage": {
     "title": "Roles and permissions",
-    "subtitle": "What each role can do, and whose records it reaches.",
+    "subtitle": "What each role can do, and whose records it reaches. Administrators can add and change roles.",
     "permission": "Permission",
     "legend": "Scope legend",
-    "no_access": "No access"
+    "no_access": "No access",
+    "add": "New role",
+    "list": "Roles",
+    "overview": "All roles side by side",
+    "role": "Role",
+    "people": "Active people",
+    "permission_count": "Permissions",
+    "custom": "Custom",
+    "edit_title": "Edit {{name}}",
+    "name": "Role name",
+    "description": "What this role does",
+    "module": "Area",
+    "reach": "Reach",
+    "no_access_short": "No access",
+    "matrix_hint": "For each area, choose whose records the role reaches: own records, team, department or everyone.",
+    "system_hint": "A built-in role: you can change what it allows, but not remove it.",
+    "saved": "Role {{name}} saved.",
+    "created": "Role {{name}} created.",
+    "deleted": "Role {{name}} removed.",
+    "delete": "Remove role",
+    "delete_confirm": "Remove this role for good?",
+    "delete_yes": "Yes, remove",
+    "actions": {
+      "view": "View",
+      "create": "Create",
+      "edit": "Edit",
+      "delete": "Delete",
+      "approve": "Approve",
+      "assign": "Assign"
+    }
   },
   "audit": {
     "title": "Audit log",
@@ -374,7 +454,8 @@
       "room_block": "Room block",
       "quote": "Quote",
       "price_rule": "Price rule",
-      "booking": "Booking"
+      "booking": "Booking",
+      "role": "Role"
     }
   },
   "account": {
@@ -390,7 +471,8 @@
     "confirm_password": "Repeat new password",
     "mismatch": "The new passwords do not match.",
     "password_changed": "Password changed. Your other sessions were signed out.",
-    "change": "Change password"
+    "change": "Change password",
+    "must_change_password": "Your password was reset by an administrator. Choose a new password to continue."
   },
   "notFound": {
     "title": "Page not found",
@@ -659,7 +741,10 @@
       "tentative": "Tentative",
       "contracted": "Contracted",
       "released": "Released"
-    }
+    },
+    "state": "State",
+    "postal_code": "ZIP / postal code",
+    "in_show_city": "in the show's city"
   },
   "inventory": {
     "title": "Room inventory",
@@ -827,14 +912,16 @@
     "booking": "Booking",
     "search_placeholder": "Search client, deal, booking or guest",
     "tabs": {
-      "open": "In progress",
+      "open": "Open",
+      "pending": "Waiting for the booking team",
       "due": "Names due soon",
       "mine": "Mine",
       "confirmed": "Confirmed",
       "all": "All"
     },
     "status": {
-      "in_progress": "In progress",
+      "pending": "Pending",
+      "processing": "Processing",
       "confirmed": "Confirmed",
       "completed": "Completed",
       "cancelled": "Cancelled"
@@ -857,14 +944,16 @@
       "reopen": "Reopen",
       "complete": "Mark completed",
       "cancel": "Cancel booking",
-      "assign": "Seat them automatically"
+      "assign": "Seat them automatically",
+      "start": "Start processing"
     },
     "done": {
       "confirm": "{{label}} is confirmed.",
       "reopen": "{{label}} is open again.",
       "complete": "{{label}} is completed.",
       "cancel": "{{label}} is cancelled and its rooms are back in the blocks.",
-      "assign": "Guests are seated in rooms."
+      "assign": "Guests are seated in rooms.",
+      "start": "{{label}} is now with the booking team."
     },
     "vouchers": "Vouchers",
     "hotel_rooms": "Hotel rooms",
@@ -937,6 +1026,33 @@
     "voucher_foot": "Please show this voucher at check-in. Rooms are paid by the agency; extras are paid at the hotel.",
     "deal_booking": "Booking",
     "open_booking": "Open booking {{label}}",
-    "empty_rooms": "{{count}} empty rooms"
+    "empty_rooms": "{{count}} empty rooms",
+    "payment": {
+      "unpaid": "Unpaid",
+      "deposit": "Deposit paid",
+      "paid": "Paid in full",
+      "refunded": "Refunded"
+    },
+    "payment_status": "Payment",
+    "amount_paid": "Amount paid ({{currency}})",
+    "paid_of": "{{paid}} of {{total}}",
+    "guests_expected": "Number of guests",
+    "guests_named": "{{count}} named",
+    "special_requests": "Special requests",
+    "sales_agent": "Sales agent",
+    "reference": "Booking reference",
+    "lead": "Original lead",
+    "create": "Create booking",
+    "create_title": "Create the booking",
+    "create_hint": "The client accepted this quote ({{total}}). Record what they have paid; the booking then goes to the booking team.",
+    "pending_hint": "Waiting for the booking team to start."
+  },
+  "demo": {
+    "badge": "Demo data",
+    "label": "Demo data",
+    "hint": "A fictional sample for demonstration. Not a real hotel or booking.",
+    "booking_notice": "This is a fictional sample booking for demonstration. It is not a real or verified reservation.",
+    "mark": "Demo data",
+    "mark_hint": "Marks this as a fictional sample so nobody mistakes it for a real hotel."
   }
 }

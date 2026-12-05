@@ -7,7 +7,9 @@ import type {
   Locale,
   LoginResponse,
   Me,
+  Permission,
   Role,
+  Scope,
   User,
 } from "./types";
 
@@ -31,6 +33,15 @@ export interface UserInput {
   locale?: Locale;
   is_active?: boolean;
   roles?: string[];
+  username?: string | null;
+  job_title?: string | null;
+  extra_permissions?: Record<string, Scope>;
+}
+
+export interface RoleInput {
+  name?: string;
+  description?: string;
+  permissions?: Record<string, Scope>;
 }
 
 export const usersApi = {
@@ -39,6 +50,15 @@ export const usersApi = {
   create: (input: UserInput) => api<User>("/users", { method: "POST", body: input }),
   update: (id: string, input: UserInput) =>
     api<User>(`/users/${encodeURIComponent(id)}`, { method: "PATCH", body: input }),
+  resetPassword: (id: string) =>
+    api<{ temporary_password: string }>(`/users/${encodeURIComponent(id)}/reset-password`, { method: "POST" }),
+};
+
+export const rolesApi = {
+  permissions: () => api<ListResponse<Permission>>("/permissions").then((r) => r.data),
+  create: (input: RoleInput) => api<Role>("/roles", { method: "POST", body: input }),
+  update: (code: string, input: RoleInput) => api<Role>(`/roles/${encodeURIComponent(code)}`, { method: "PATCH", body: input }),
+  remove: (code: string) => api<void>(`/roles/${encodeURIComponent(code)}`, { method: "DELETE" }),
 };
 
 export const adminApi = {

@@ -118,7 +118,8 @@ drogon::Task<drogon::HttpResponsePtr> RolesController::create(drogon::HttpReques
     const std::string name = textField(body, "name", 100, true);
     const std::string description = textField(body, "description", 300, false);
     std::string code = optString(body, "code").value_or("");
-    if (code.empty()) code = codeFromName(name);
+    const bool derived = code.empty();
+    if (derived) code = codeFromName(name);
     if (!validCode(code)) {
         throw ApiError::badRequest("invalid_field", "The role needs a name with at least two letters (a-z)");
     }
@@ -127,12 +128,26 @@ drogon::Task<drogon::HttpResponsePtr> RolesController::create(drogon::HttpReques
 
     auto db = drogon::app().getDbClient();
     co_await checkKnownPermissions(db, grants);
+    // The name must be new; a code made from it only needs to be unique, so it gets a suffix
+    // when two names differ only in digits or punctuation ("Desk 1", "Desk 2").
+    const auto sameName = co_await db->execSqlCoro("SELECT 1 FROM roles WHERE lower(name) = lower($1)", name);
+    if (!sameName.empty()) {
+        throw ApiError(drogon::k409Conflict, "role_exists", "A role with this name already exists");
+    }
     auto tx = TxGuard(co_await db->newTransactionCoro());
-    const auto inserted = co_await tx->execSqlCoro(
-        "INSERT INTO roles (code, name, description, is_system) VALUES ($1, $2, $3, FALSE) "
-        "ON CONFLICT (code) DO NOTHING RETURNING id",
-        code, name, description);
-    if (inserted.empty()) {
+    bool created = false;
+    std::random_device rd;
+    for (int attempt = 0; attempt < 5 && !created; ++attempt) {
+        const auto inserted = co_await tx->execSqlCoro(
+            "INSERT INTO roles (code, name, description, is_system) VALUES ($1, $2, $3, FALSE) "
+            "ON CONFLICT (code) DO NOTHING RETURNING id",
+            code, name, description);
+        created = !inserted.empty();
+        if (created || !derived) break;
+        code = code.substr(0, 34) + "_";
+        for (int i = 0; i < 5; ++i) code += static_cast<char>('a' + rd() % 26);
+    }
+    if (!created) {
         throw ApiError(drogon::k409Conflict, "role_exists", "A role with this name already exists");
     }
     co_await replacePermissions(tx.get(), code, grants);

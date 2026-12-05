@@ -16,7 +16,7 @@ export function LeadsPage() {
   const { me } = useAuth();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const canWrite = can(me, "leads.write");
+  const canCreate = can(me, "leads.create");
   const seesPool = can(me, "leads.read", "team");
 
   const eventId = params.get("event_id") ?? "";
@@ -52,7 +52,7 @@ export function LeadsPage() {
         title={t("leads.title")}
         subtitle={t("leads.subtitle")}
         action={
-          canWrite && (
+          canCreate && (
             <button type="button" className="button button-primary" onClick={() => setCreating(true)}>
               {t("leads.add")}
             </button>

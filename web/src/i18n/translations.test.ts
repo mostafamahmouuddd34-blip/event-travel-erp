@@ -25,11 +25,16 @@ const apiErrorCodes = [
   "quote_empty", "self_approval", "currency_locked", "base_currency",
   "rooms_unconfirmed", "names_missing", "room_full", "rooms_in_use", "stay_not_over", "booking_locked",
   "too_many_guests", "invalid_row",
+  // Phase 5: booking workflow, staff accounts and roles
+  "payment_required", "quote_not_accepted", "booking_exists", "owner_protected", "role_protected",
+  "role_in_use", "role_exists", "unknown_permission", "username_taken", "invalid_username",
+  "use_change_password",
 ];
 
 const seededRoles = [
   "owner", "department_manager", "researcher", "sales_executive", "sales_manager",
   "sourcing_officer", "pricing_analyst", "operations_agent", "accountant", "finance_manager", "hr_officer",
+  "sales_support", "booking_agent", "back_office", "administrator",
 ];
 
 describe("translations", () => {

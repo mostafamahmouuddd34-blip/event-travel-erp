@@ -5,17 +5,17 @@ import { useTranslation } from "react-i18next";
 import { hotelsApi } from "../../api/hotels";
 import { useAuth } from "../../auth/AuthProvider";
 import { can } from "../../auth/permissions";
-import { Badge, Card, Dialog, ErrorMessage, PageHeader, useLang } from "../../components/ui";
-import { countryName, formatNumber } from "../../i18n/format";
+import { Badge, Card, DemoBadge, Dialog, ErrorMessage, PageHeader, useLang } from "../../components/ui";
+import { formatNumber } from "../../i18n/format";
 import { HotelForm } from "./HotelForm";
-import { Stars } from "./shared";
+import { hotelPlace, Stars } from "./shared";
 
 export function HotelsPage() {
   const { t } = useTranslation();
   const lng = useLang();
   const { me } = useAuth();
   const navigate = useNavigate();
-  const canWrite = can(me, "hotels.write");
+  const canCreate = can(me, "hotels.create");
   const [search, setSearch] = useState("");
   const [activeOnly, setActiveOnly] = useState(true);
   const [creating, setCreating] = useState(false);
@@ -36,7 +36,7 @@ export function HotelsPage() {
             <Link className="button" to="/inventory">
               {t("inventory.title")}
             </Link>
-            {canWrite && (
+            {canCreate && (
               <button type="button" className="button button-primary" onClick={() => setCreating(true)}>
                 {t("hotels.add")}
               </button>
@@ -88,8 +88,14 @@ export function HotelsPage() {
                           <Badge>{t("common.inactive")}</Badge>
                         </>
                       )}
+                      {h.is_demo && (
+                        <>
+                          {" "}
+                          <DemoBadge />
+                        </>
+                      )}
                     </td>
-                    <td>{[h.city, countryName(h.country, lng)].join(", ")}</td>
+                    <td>{hotelPlace(h, lng)}</td>
                     <td>
                       {h.contact_name ?? "—"}
                       {h.email && (
