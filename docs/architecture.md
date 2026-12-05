@@ -84,4 +84,7 @@ document.
   are recognised by PostgreSQL's message text (`server/src/main.cc`).
 - `erp-server` caches the files it serves from `ERP_WEB_ROOT`; restart it after replacing the web
   build (deployments do this anyway by starting a new container).
-- Pipeline totals are kept per currency and never converted; exchange rates arrive with finance.
+- Pipeline totals are kept per currency and never converted. Quotes convert supplier cost with
+  the rate of the day a line is added; there is no rate history or FX gain/loss report yet.
+- A quote's rooms count as sold only once accepted; nothing holds rooms for quotes in progress,
+  so acceptance re-checks availability and can refuse when another quote took the rooms first.

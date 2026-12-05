@@ -31,6 +31,20 @@ applied migration; add a new one.
 Migration 0002 also adds `iso_utc(timestamptz)` for API timestamps and lets department managers
 maintain the event calendar (`events.write`).
 
+## Tables (migration 0003, hotels, pricing and quotes)
+
+| Table | Purpose | Notes |
+| --- | --- | --- |
+| `hotels` | Hotels the agency contracts | Unique per name and city; inactive hotels take no new blocks |
+| `room_blocks` | Rooms contracted at a hotel for an event | `status` tentative / contracted / released; `net_rate numeric(12,2)` + `currency`; `attrition_pct` allowance; release date on or before check-in |
+| `fx_rates` | Exchange rates | US dollars per unit; USD = 1 |
+| `price_rules` | Markup, margin floor, discount limit | One default (`event_id` NULL) and at most one per event |
+| `quotes` | Versioned offers on a deal | `number` + `version` unique; totals stored and recalculated by the server; one `accepted` quote per deal; declined needs a reason; the rule in force is copied at submit |
+| `quote_lines` | Rooms (from a block) or services | `unit_cost` and `unit_price` in the quote currency, cost locked when added |
+
+Helper functions: `rule_for_event(uuid)`, `fx_convert(amount, from, to)` and
+`block_rooms(block, statuses[])` (rooms of a block in quotes of the given statuses).
+
 ## Conventions
 
 - Primary keys: UUID for business records (`gen_random_uuid()`), small serials for reference data.
