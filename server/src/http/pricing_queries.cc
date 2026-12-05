@@ -90,6 +90,7 @@ std::string quoteSelect() {
            "  'submitted_at', iso_utc(q.submitted_at), 'approved_at', iso_utc(q.approved_at), "
            "  'sent_at', iso_utc(q.sent_at), 'decided_at', iso_utc(q.decided_at), "
            "  'line_count', (SELECT count(*) FROM quote_lines l WHERE l.quote_id = q.id), "
+           "  'booking_id', (SELECT bk.id FROM bookings bk WHERE bk.quote_id = q.id), "
            "  'opportunity', json_build_object('id', o.id, 'title', o.title, 'stage', o.stage, "
            "     'owner_id', o.owner_id, "
            "     'company', json_build_object('id', oc.id, 'name', oc.name), "

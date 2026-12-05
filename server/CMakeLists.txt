@@ -8,6 +8,7 @@ set(ERP_WARNINGS -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wno-sign-conver
 
 # Business rules with no web or database dependency, so they are unit-testable in isolation.
 add_library(erp_core STATIC
+  src/core/bookings.cc
   src/core/config.cc
   src/core/fields.cc
   src/core/password.cc
@@ -30,6 +31,7 @@ add_executable(erp-server
   src/http/audit.cc
   src/http/auth.cc
   src/http/auth_controller.cc
+  src/http/bookings_controller.cc
   src/http/crm_controller.cc
   src/http/dashboard_controller.cc
   src/http/events_controller.cc
@@ -69,7 +71,8 @@ if(ERP_BUILD_TESTS)
     tests/config_test.cc
     tests/fields_test.cc
     tests/sales_test.cc
-    tests/pricing_test.cc)
+    tests/pricing_test.cc
+    tests/bookings_test.cc)
   target_link_libraries(erp_core_tests PRIVATE erp_core GTest::gtest_main)
   include(GoogleTest)
   gtest_discover_tests(erp_core_tests)

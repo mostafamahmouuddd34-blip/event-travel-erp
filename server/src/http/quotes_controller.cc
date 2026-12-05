@@ -491,6 +491,16 @@ drogon::Task<drogon::HttpResponsePtr> QuotesController::action(drogon::HttpReque
             oppId, id);
         co_await tx->execSqlCoro(
             "UPDATE quotes SET status = 'accepted', decided_at = now(), updated_at = now() WHERE id = $1::uuid", id);
+        // Operations take over from here: a booking holds the rooms from now on.
+        const auto booking = co_await tx->execSqlCoro(
+            "INSERT INTO bookings (quote_id, opportunity_id, created_by) VALUES ($1::uuid, $2::uuid, $3::uuid) "
+            "RETURNING id",
+            id, oppId, ctx->userId);
+        co_await tx->execSqlCoro(
+            "INSERT INTO booking_rooms (booking_id, room_block_id, rooms) "
+            "SELECT $1::uuid, room_block_id, sum(quantity) FROM quote_lines "
+            "WHERE quote_id = $2::uuid AND room_block_id IS NOT NULL GROUP BY room_block_id",
+            booking[0]["id"].as<std::string>(), id);
         co_await tx->execSqlCoro(
             "UPDATE opportunities SET stage = 'won', lost_reason = NULL, closed_at = now(), "
             "  estimated_value = $2::numeric, currency = $3, updated_at = now() "
