@@ -145,6 +145,60 @@ export function DashboardPage() {
         </div>
       )}
 
+      {(d.quotes || d.inventory) && (
+        <div className="grid grid-2">
+          {d.quotes && (
+            <Card
+              title={t("dashboard.quotes")}
+              action={<span className="muted small">{t("dashboard.scope_note", { scope: t(`scopes.${d.quotes.scope}`) })}</span>}
+              testId="card-quotes"
+            >
+              <div className="stats">
+                <Stat label={t("dashboard.quotes_open")} value={formatNumber(d.quotes.draft + d.quotes.pending + d.quotes.approved, lng)} />
+                <Stat label={t("dashboard.quotes_sent")} value={formatNumber(d.quotes.sent, lng)} />
+                <Stat label={t("dashboard.quotes_accepted")} value={formatNumber(d.quotes.accepted_this_month, lng)} tone="good" />
+                <Stat label={t("dashboard.quotes_waiting")} value={formatNumber(d.quotes.waiting_for_me, lng)} tone={d.quotes.waiting_for_me > 0 ? "warn" : undefined} />
+              </div>
+              {d.quotes.waiting_for_me > 0 && (
+                <p>
+                  <Link to="/quotes">{t("dashboard.review_quotes", { count: d.quotes.waiting_for_me })}</Link>
+                </p>
+              )}
+            </Card>
+          )}
+          {d.inventory && (
+            <Card title={t("dashboard.inventory")} action={<Link to="/inventory">{t("dashboard.view_all")}</Link>} testId="card-inventory">
+              <div className="stats">
+                <Stat label={t("inventory.contracted")} value={formatNumber(d.inventory.rooms, lng)} />
+                <Stat label={t("inventory.sold")} value={formatNumber(d.inventory.sold, lng)} tone="good" />
+                <Stat label={t("inventory.at_risk")} value={formatNumber(d.inventory.at_risk, lng)} tone={d.inventory.at_risk > 0 ? "warn" : undefined} />
+                {d.inventory.exposure_totals && (
+                  <Stat wide label={t("inventory.exposure")} value={formatTotals(d.inventory.exposure_totals, lng)} tone={Object.keys(d.inventory.exposure_totals).length ? "warn" : undefined} />
+                )}
+              </div>
+              <h3>{t("dashboard.releasing_soon")}</h3>
+              {d.inventory.releasing_soon.length === 0 ? (
+                <p className="muted">{t("dashboard.no_releases")}</p>
+              ) : (
+                <ul className="simple-list">
+                  {d.inventory.releasing_soon.map((b) => (
+                    <li key={b.id}>
+                      <div>
+                        <Link className="cell-primary" to={`/hotels/${b.hotel.id}`}>{b.hotel.name}</Link>
+                        <div className="muted small">
+                          <bdi>{b.event.name}</bdi> · {b.room_type} · {t("hotels.pickup_text", { sold: b.sold, rooms: b.rooms, held: b.held })}
+                        </div>
+                      </div>
+                      <Badge tone={b.at_risk > 0 ? "warn" : "neutral"}>{t("hotels.release_in", { count: b.days_to_release ?? 0 })}</Badge>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+          )}
+        </div>
+      )}
+
       {d.people && (
         <Card
           title={t("dashboard.people")}

@@ -15,6 +15,12 @@ import { CompaniesPage } from "./modules/crm/CompaniesPage";
 import { CompanyDetailPage } from "./modules/crm/CompanyDetailPage";
 import { PipelinePage } from "./modules/pipeline/PipelinePage";
 import { OpportunityDetailPage } from "./modules/pipeline/OpportunityDetailPage";
+import { HotelsPage } from "./modules/hotels/HotelsPage";
+import { HotelDetailPage } from "./modules/hotels/HotelDetailPage";
+import { InventoryPage } from "./modules/hotels/InventoryPage";
+import { PricingPage } from "./modules/pricing/PricingPage";
+import { QuotesPage } from "./modules/quotes/QuotesPage";
+import { QuoteDetailPage } from "./modules/quotes/QuoteDetailPage";
 
 // Each module owns its folder under src/modules and is guarded by the same permission key
 // the API checks.
@@ -37,6 +43,12 @@ export function App() {
         <Route path="companies/:id" element={<RequireAuth permission="crm.read"><CompanyDetailPage /></RequireAuth>} />
         <Route path="pipeline" element={<RequireAuth permission="pipeline.read"><PipelinePage /></RequireAuth>} />
         <Route path="pipeline/:id" element={<RequireAuth permission="pipeline.read"><OpportunityDetailPage /></RequireAuth>} />
+        <Route path="quotes" element={<RequireAuth permission="packages.read"><QuotesPage /></RequireAuth>} />
+        <Route path="quotes/:id" element={<RequireAuth permission="packages.read"><QuoteDetailPage /></RequireAuth>} />
+        <Route path="hotels" element={<RequireAuth permission="hotels.read"><HotelsPage /></RequireAuth>} />
+        <Route path="hotels/:id" element={<RequireAuth permission="hotels.read"><HotelDetailPage /></RequireAuth>} />
+        <Route path="inventory" element={<RequireAuth permission="hotels.read"><InventoryPage /></RequireAuth>} />
+        <Route path="pricing" element={<RequireAuth permission="pricing.read"><PricingPage /></RequireAuth>} />
         <Route path="staff" element={<RequireAuth permission="users.read"><UsersPage /></RequireAuth>} />
         <Route path="roles" element={<RequireAuth permission="roles.read"><RolesPage /></RequireAuth>} />
         <Route path="audit" element={<RequireAuth permission="audit.read"><AuditPage /></RequireAuth>} />

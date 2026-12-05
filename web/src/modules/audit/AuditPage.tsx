@@ -37,7 +37,7 @@ export function AuditPage() {
             <option value="">
               {t("audit.entity_type")}: {t("common.all")}
             </option>
-            {["user", "event", "lead", "company", "contact", "opportunity"].map((type) => (
+            {["user", "event", "lead", "company", "contact", "opportunity", "hotel", "room_block", "quote", "price_rule"].map((type) => (
               <option key={type} value={type}>
                 {t(`audit.types.${type}`)}
               </option>

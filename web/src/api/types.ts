@@ -119,6 +119,23 @@ export interface Dashboard {
     status: import("./sales").EventStatus;
     lead_count: number;
   }[];
+  inventory?: {
+    rooms: number;
+    sold: number;
+    held: number;
+    at_risk: number;
+    exposure_totals?: Record<string, string>;
+    releasing_soon: import("./hotels").RoomBlock[];
+  };
+  quotes?: {
+    scope: Scope;
+    draft: number;
+    pending: number;
+    approved: number;
+    sent: number;
+    accepted_this_month: number;
+    waiting_for_me: number;
+  };
 }
 
 export interface ListResponse<T> {

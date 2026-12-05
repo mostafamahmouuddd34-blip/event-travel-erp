@@ -11,6 +11,7 @@ import { Timeline } from "../activities/Timeline";
 import { ReasonForm } from "../leads/LeadDetailPage";
 import { StageBadge } from "../sales/shared";
 import { OpportunityForm } from "./OpportunityForm";
+import { DealQuotes } from "../quotes/DealQuotes";
 
 export function OpportunityDetailPage() {
   const { id = "" } = useParams();
@@ -82,6 +83,8 @@ export function OpportunityDetailPage() {
           ))}
         </ol>
       )}
+
+      {can(me, "packages.read") && <DealQuotes deal={d} />}
 
       <div className="grid detail-grid">
         <Timeline entityType="opportunity" entityId={d.id} canWrite={canWrite} />

@@ -311,3 +311,59 @@ html[dir="rtl"] .ltr-value { text-align: right; }
 .stage-step.stage-won.is-current { background: var(--good); border-color: var(--good); }
 .stage-step.stage-lost.is-current { background: var(--warn); border-color: var(--warn); }
 .stage-step:disabled:not(.is-current) { opacity: 0.6; cursor: wait; }
+
+/* --- Phase 3: hotels, inventory, pricing, quotes ---------------------------------------- */
+.stars { color: #c48a00; letter-spacing: 1px; font-size: 0.85em; white-space: nowrap; }
+.num { text-align: end; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.alert-warn { background: var(--warn-soft); color: var(--warn); border: 1px solid color-mix(in srgb, var(--warn) 30%, transparent); }
+
+.pickup-cell { min-inline-size: 9rem; }
+.pickup-track {
+  position: relative;
+  display: flex;
+  block-size: 0.6rem;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  overflow: hidden;
+  margin-block-end: 0.25rem;
+}
+.pickup-sold { background: var(--good); }
+.pickup-held { background: color-mix(in srgb, var(--primary) 45%, transparent); }
+/* The attrition line: rooms to the left of it must be sold to avoid a penalty. */
+.pickup-floor { position: absolute; inset-block: 0; inline-size: 2px; background: var(--warn); }
+
+.quote-status { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-block-end: 1rem; }
+.facts.totals dd { text-align: end; font-variant-numeric: tabular-nums; }
+.facts .total-row { font-weight: 700; font-size: 1.15em; padding-block: 0.35rem; }
+.stat-wide { grid-column: 1 / -1; }
+.stat-wide .stat-value { white-space: normal; overflow-wrap: anywhere; }
+.quote-lines td { vertical-align: top; }
+
+.tabs { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+.tab {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 999px;
+  padding: 0.3rem 0.8rem;
+  font: inherit;
+  font-size: 0.9em;
+  cursor: pointer;
+}
+.tab.is-active { background: var(--primary); border-color: var(--primary); color: #fff; }
+.tab:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+.print-only { display: none; }
+.quote-print-head { justify-content: space-between; gap: 1rem; margin-block-end: 1rem; }
+
+/* A quote prints as a clean proposal: no navigation, buttons or internal cost. */
+@media print {
+  .sidebar, .no-print, .skip-link, .topbar, .alert { display: none !important; }
+  .print-only { display: flex !important; }
+  .shell, .content, main { display: block !important; padding: 0 !important; margin: 0 !important; }
+  body { background: #fff; color: #000; }
+  .card { box-shadow: none; border: 1px solid #ccc; break-inside: avoid; }
+  .grid.detail-grid { display: block; }
+  a { color: inherit; text-decoration: none; }
+}

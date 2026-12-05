@@ -42,6 +42,14 @@ The dashboard goes further: the server decides which sections to send.
 - API error codes are translated on the client (`errors.<code>`), so messages are always in the
   user's language.
 
+## Cost and printing
+
+Screens never compute who may see supplier cost: the API leaves cost fields out for people
+without `pricing.cost.read`, and the pages show them only when present (with `can(me,
+"pricing.cost.read")` deciding the column headers). A quote page prints as a clean proposal:
+navigation, buttons and internal cost are hidden by the `@media print` rules in `styles.css`
+(`.no-print`, `.print-only`).
+
 ## Adding a screen
 
 1. Add API calls to `src/api/endpoints.ts` and types to `src/api/types.ts`.

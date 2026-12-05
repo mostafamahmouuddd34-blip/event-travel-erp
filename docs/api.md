@@ -83,6 +83,41 @@ field on update.
 The dashboard adds `leads`, `pipeline`, `tasks` and `upcoming_events` sections for people with
 the matching permissions.
 
+## Hotels, pricing and quotes (Phase 3)
+
+Supplier cost (a block's `net_rate` and `exposure`, a quote's `cost_total`, `margin`,
+`margin_pct` and its lines' `unit_cost`) is returned only to callers with `pricing.cost.read`.
+Everyone else gets the sell side and a `margin_band` (`healthy`, `low` within 5 points of the
+floor, `below_floor`, or `none`). Percentages are decimal strings (`"12.50"`).
+
+| Method and path | Permission | Notes |
+| --- | --- | --- |
+| `GET /hotels` | `hotels.read` | Filters `q`, `country`, `active=1` |
+| `POST /hotels`, `PATCH /hotels/{id}` | `hotels.write` | `{name, city, country, address?, stars? (1-5), website?, phone?, email?, contact_name?, notes?, active?}`; unique per name and city |
+| `GET /hotels/{id}` | `hotels.read` | Includes `blocks` |
+| `GET /room-blocks` | `hotels.read` | Filters `event_id`, `hotel_id`, `status`, `upcoming=1`, `available=1` (not released, rooms left). Each block has `sold` (accepted quotes), `held` (quotes in progress), `available`, `at_risk` (rooms still to sell before the attrition allowance, contracted blocks only), `list_rate` (cost plus the event's markup, block currency), `days_to_release` |
+| `POST /room-blocks`, `PATCH /room-blocks/{id}` | `hotels.write` | `{hotel_id, event_id, room_type, rooms, check_in, check_out, net_rate, currency, breakfast?, distance_km?, release_date?, attrition_pct?, cancellation_terms?, status?, notes?}`. Event must be approved, hotel active; check-out after check-in; release on or before check-in. Rooms cannot drop below `sold` (409 `rooms_below_sold`); once quoted, hotel, event, dates and currency are fixed (409 `block_in_use`) |
+| `GET /pricing` | `pricing.read` | `{default, events: [...], fx: [...]}` |
+| `PUT /pricing/rules` | `pricing.write` | `{event_id?, markup_pct, floor_pct (< 100), discount_limit_pct}`; without `event_id` changes the default |
+| `DELETE /pricing/rules/{event_id}` | `pricing.write` | The event falls back to the default |
+| `PUT /pricing/fx` | `pricing.write` | `{currency, usd_rate}`: US dollars per unit, up to 8 decimals. USD is fixed at 1 (400 `base_currency`) |
+| `GET /quotes` | `packages.read` (scope on the deal owner) | Filters `status`, `opportunity_id`, `q`, `current=1` (hide superseded). Each quote has `label` ("Q-1042 v2") and `can_approve` |
+| `POST /quotes` | `packages.write` | `{opportunity_id, currency?, valid_until?, discount_pct?, notes?}`; the deal must be open (409 `deal_closed`) |
+| `GET /quotes/{id}`, `PATCH /quotes/{id}` | `packages.read` / `packages.write` | Includes `lines`. Only drafts change (409 `quote_locked`); currency only while there are no lines |
+| `POST /quotes/{id}/lines` | `packages.write` | Rooms: `{kind: "room", room_block_id, quantity, nights?, unit_price?}`: block of the deal's event, not released, enough rooms (409 `not_enough_rooms`); cost converted at today's rate (400 `fx_missing`); price defaults to the list price. Services: `{kind: transfer/pass/meeting/other, description, quantity, unit_cost, unit_price}` |
+| `PATCH /quotes/{id}/lines/{line}`, `DELETE ...` | `packages.write` | `{quantity?, nights?, unit_price?, unit_cost? (services), description?}` |
+| `POST /quotes/{id}/submit` | `packages.write` | Draft with lines. Approved at once when within the rule; otherwise `pending_approval` with `needs_discount_approval` (discount above the limit) and/or `needs_floor_approval` (margin below the floor). The rule in force is kept on the quote |
+| `POST /quotes/{id}/approve` | `pricing.discount.approve` / `pricing.floor.approve` reaching the deal owner | Signs off what the caller may; approved when nothing is left. Not on your own quote (403 `self_approval`) |
+| `POST /quotes/{id}/reject` | as approve | `{reason}`; back to draft with `review_note` |
+| `POST /quotes/{id}/reopen` | `packages.write` | Pending or approved back to draft; approvals are cleared |
+| `POST /quotes/{id}/send` | `packages.write` | Approved only; moves a `prospecting` deal to `proposal` |
+| `POST /quotes/{id}/accept` | `packages.write` | Sent only. Re-checks rooms, marks the deal won at the quote total and currency, supersedes the deal's other open quotes |
+| `POST /quotes/{id}/decline` | `packages.write` | `{reason}` |
+| `POST /quotes/{id}/revise` | `packages.write` | Sent or declined: copies into a new draft version (same number, locked costs kept); a sent original becomes `superseded` |
+
+The dashboard adds `inventory` (for `hotels.read`; `exposure_totals` only with cost access) and
+`quotes` (counts in scope and `waiting_for_me`).
+
 ## Seeded roles
 
 `owner`, `department_manager`, `researcher`, `sales_executive`, `sales_manager`,
