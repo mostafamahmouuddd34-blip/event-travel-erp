@@ -35,6 +35,8 @@ const std::vector<FieldSpec> &hotelFields() {
         {.name = "city", .type = T::Text, .required = true, .maxLength = 100},
         {.name = "country", .type = T::Country, .required = true},
         {.name = "address", .type = T::Text, .maxLength = 300},
+        {.name = "state", .type = T::Text, .maxLength = 100},
+        {.name = "postal_code", .type = T::Text, .maxLength = 20},
         {.name = "stars", .type = T::Integer, .minInt = 1, .maxInt = 5},
         {.name = "website", .type = T::Url, .maxLength = 300},
         {.name = "phone", .type = T::Phone, .maxLength = 40},
@@ -42,6 +44,7 @@ const std::vector<FieldSpec> &hotelFields() {
         {.name = "contact_name", .type = T::Text},
         {.name = "notes", .type = T::LongText},
         {.name = "active", .type = T::Bool},
+        {.name = "is_demo", .type = T::Bool},
     };
     return v;
 }

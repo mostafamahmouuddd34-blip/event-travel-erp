@@ -20,6 +20,13 @@ std::optional<Scope> scopeFromInt(int value) {
     return static_cast<Scope>(value);
 }
 
+std::optional<Scope> scopeFromName(std::string_view name) {
+    for (Scope s : {Scope::Own, Scope::Team, Scope::Department, Scope::All}) {
+        if (scopeName(s) == name) return s;
+    }
+    return std::nullopt;
+}
+
 void PermissionSet::grant(const std::string &key, Scope scope) {
     auto [it, inserted] = grants_.try_emplace(key, scope);
     if (!inserted && scope > it->second) {

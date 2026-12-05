@@ -11,17 +11,25 @@
 namespace erp::core::bookings {
 
 // ---- Field lists ------------------------------------------------------------------------
-const std::vector<FieldSpec> &bookingFields();      // assignee_id, notes
+// assignee_id, notes, payment_status, amount_paid, guests_expected, special_requests
+const std::vector<FieldSpec> &bookingFields();
 const std::vector<FieldSpec> &bookingRoomFields();  // rooms, occupancy, confirmation_no
 const std::vector<FieldSpec> &guestFields();        // name, contact, room, dates, requests
 
 const std::vector<std::string> &bookingStatuses();
+const std::vector<std::string> &paymentStatuses();  // unpaid, deposit, paid, refunded
+
+// Sales creates a booking once the client has accepted the quote and paid something.
+// Returns "quote_not_accepted" or "payment_required", or nothing when it may be created.
+std::optional<std::string> checkCanCreateBooking(const std::string &quoteStatus, const std::string &paymentStatus,
+                                                 const std::string &amountPaid);
 
 // Booking actions and the statuses they start from. Returns "invalid_status", or nothing
 // when the action is allowed from `status`.
-//   edit (rooms, guests, assignee, notes): in_progress, confirmed
-//   confirm: in_progress        reopen: confirmed
-//   complete: confirmed         cancel: in_progress, confirmed
+//   edit (payment, rooms, guests, assignee, notes): pending, processing, confirmed
+//   start (the booking team picks it up): pending
+//   confirm: processing         reopen: confirmed
+//   complete: confirmed         cancel: pending, processing, confirmed
 std::optional<std::string> checkBookingAction(const std::string &status, const std::string &action);
 
 // "B-2001".

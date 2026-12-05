@@ -40,32 +40,6 @@ drogon::Task<drogon::HttpResponsePtr> AdminController::departments(drogon::HttpR
     co_return jsonResponse(out);
 }
 
-drogon::Task<drogon::HttpResponsePtr> AdminController::roles(drogon::HttpRequestPtr req) {
-    const auto ctx = co_await requireUser(req);
-    ctx->require("roles.read");
-    const auto rows = co_await drogon::app().getDbClient()->execSqlCoro(
-        "SELECT r.code, r.name, r.description, r.is_system, "
-        "       COALESCE(json_object_agg(rp.permission_key, "
-        "         CASE rp.scope WHEN 1 THEN 'own' WHEN 2 THEN 'team' "
-        "                       WHEN 3 THEN 'department' ELSE 'all' END) "
-        "         FILTER (WHERE rp.permission_key IS NOT NULL), '{}')::text AS permissions "
-        "FROM roles r LEFT JOIN role_permissions rp ON rp.role_id = r.id "
-        "GROUP BY r.id ORDER BY r.id");
-    Json::Value data(Json::arrayValue);
-    for (const auto &row : rows) {
-        Json::Value r;
-        r["code"] = row["code"].as<std::string>();
-        r["name"] = row["name"].as<std::string>();
-        r["description"] = row["description"].as<std::string>();
-        r["is_system"] = row["is_system"].as<bool>();
-        r["permissions"] = parseJson(row["permissions"].as<std::string>());
-        data.append(r);
-    }
-    Json::Value out;
-    out["data"] = data;
-    co_return jsonResponse(out);
-}
-
 drogon::Task<drogon::HttpResponsePtr> AdminController::audit(drogon::HttpRequestPtr req) {
     const auto ctx = co_await requireUser(req);
     const core::Scope scope = ctx->require("audit.read");

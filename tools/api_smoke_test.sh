@@ -63,7 +63,7 @@ OWNER="$(login "$OWNER_EMAIL" "$OWNER_PASSWORD")"
 call GET /api/v1/auth/me "$OWNER";             expect "me" 200
 check "owner has users.manage on all" '.permissions["users.manage"] == "all"'
 call GET /api/v1/roles "$OWNER";               expect "roles" 200
-check "11 system roles" '(.data | length) == 11'
+check "15 built-in roles" '([.data[] | select(.is_system)] | length) == 15'
 check "sales executive sees own leads only" \
       '(.data[] | select(.code == "sales_executive") | .permissions["leads.read"]) == "own"'
 call GET /api/v1/departments "$OWNER";         expect "departments" 200
@@ -130,7 +130,7 @@ check "audit keeps before and after" '([.data[] | select(.action == "user.update
 check "audit never stores password hashes" '([.. | objects | has("password_hash")] | any) | not'
 
 call GET /api/v1/dashboard "$OWNER";          expect "owner dashboard" 200
-check "owner dashboard has people, roles, security" '.people.scope == "all" and (.roles | length) == 11 and .security.scope == "all"'
+check "owner dashboard has people, roles, security" '.people.scope == "all" and (.roles | length) >= 15 and .security.scope == "all"'
 call GET /api/v1/dashboard "$EXE";            expect "deactivated executive cannot load dashboard" 401
 call POST /api/v1/users "$OWNER" "{\"email\":\"plain.$RUN_ID@agency.test\",\"full_name\":\"Plain User\",\"password\":\"$PW\",\"roles\":[\"operations_agent\"]}"
 expect "create operations agent" 201
@@ -350,16 +350,38 @@ check "approvals are audited" '([.data[].action] | index("quote.approve_partial"
 OPS_ID="$(mkuser ops "Ops Agent $RUN_ID" '["operations_agent"]')"
 OPS="$(login "ops.$RUN_ID@agency.test" "$PW")"
 call GET "/api/v1/quotes/$Q2_ID" "$S1"
-check "accepted quote links its booking" '.booking_id != null'
-BK_ID="$(jq -r .booking_id <<<"$BODY")"
-call GET "/api/v1/bookings/$BK_ID" "$S1";      expect "deal owner sees the booking" 200
-check "booking holds the quoted rooms" '.status == "in_progress" and (.label | startswith("B-")) and .rooms_total == 40 and .rooms_confirmed == 0 and (.rooms | length) == 1 and .rooming_due == "2026-12-24"'
+check "an accepted quote waits for Sales to book it" '.booking_id == null'
+call GET /api/v1/dashboard "$S1"
+check "sales dashboard counts deals to book" '.bookings.awaiting_booking >= 1'
+call POST /api/v1/bookings "$S1" "{\"quote_id\":\"$Q2_ID\",\"payment_status\":\"unpaid\"}"
+expect "no booking before the client pays" 409
+check "payment is required" '.error.code == "payment_required"'
+call POST /api/v1/bookings "$S2" "{\"quote_id\":\"$Q2_ID\",\"payment_status\":\"paid\",\"amount_paid\":\"100\"}"
+expect "a colleague cannot book someone else's deal" 404
+call POST /api/v1/bookings "$OPS" "{\"quote_id\":\"$Q2_ID\",\"payment_status\":\"paid\",\"amount_paid\":\"100\"}"
+expect "operations do not create bookings" 403
+call POST /api/v1/bookings "$S1" "{\"quote_id\":\"$Q2_ID\",\"payment_status\":\"deposit\",\"amount_paid\":\"5000\",\"guests_expected\":45,\"special_requests\":\"Late check-out for the team lead\"}"
+expect "Sales creates the booking once the client has paid a deposit" 201
+BK_ID="$(jq -r .id <<<"$BODY")"
+check "booking holds the quoted rooms" '.status == "pending" and .payment_status == "deposit" and .amount_paid == "5000.00" and .guests_expected == 45 and (.label | startswith("B-")) and .rooms_total == 40 and .rooms_confirmed == 0 and (.rooms | length) == 1 and .rooming_due == "2026-12-24" and .is_demo == false'
 ROOM_ID="$(jq -r '.rooms[0].id' <<<"$BODY")"
+call POST /api/v1/bookings "$S1" "{\"quote_id\":\"$Q2_ID\",\"payment_status\":\"paid\",\"amount_paid\":\"100\"}"
+expect "one booking per quote" 409
+call GET "/api/v1/quotes/$Q2_ID" "$S1"
+check "the quote links its booking" ".booking_id == \"$BK_ID\""
+call GET "/api/v1/room-blocks/$BLOCK_ID" "$SO"
+check "the rooms stay sold" '.sold == 40'
 call GET "/api/v1/bookings/$BK_ID" "$S2";      expect "colleague cannot see it" 404
-call PATCH "/api/v1/bookings/$BK_ID" "$S1" '{"notes":"x"}'; expect "sales cannot change bookings" 403
+call PATCH "/api/v1/bookings/$BK_ID" "$S1" '{"payment_status":"paid","amount_paid":"12000"}'; expect "Sales records the full payment" 200
+check "payment updated" '.payment_status == "paid" and .amount_paid == "12000.00"'
+call PATCH "/api/v1/bookings/$BK_ID" "$S1" '{"payment_status":"maybe"}'; expect "unknown payment status" 400
+call POST "/api/v1/bookings/$BK_ID/start" "$S1"; expect "Sales does not process bookings" 403
+call POST "/api/v1/bookings/$BK_ID/confirm" "$OPS"; expect "a pending booking is started first" 409
 call GET "/api/v1/bookings?q=Sales+Exec" "$OPS"; expect "operations list bookings" 200
 call GET "/api/v1/assignees?module=bookings" "$OPS"; expect "operations staff to hand bookings to" 200
 check "the agent is listed" "[.data[].id] | index(\"$OPS_ID\") != null"
+call POST "/api/v1/bookings/$BK_ID/start" "$OPS"; expect "the booking team starts processing" 200
+check "processing, run by whoever started it" ".status == \"processing\" and .started_at != null and .assignee.id == \"$OPS_ID\""
 call PATCH "/api/v1/bookings/$BK_ID" "$OPS" "{\"assignee_id\":\"$OPS_ID\"}"; expect "operations take the booking" 200
 check "assigned" ".assignee.id == \"$OPS_ID\""
 call PATCH "/api/v1/bookings/$BK_ID" "$OPS" "{\"assignee_id\":\"$S1_ID\"}"; expect "only operations staff can be assigned" 400
@@ -407,7 +429,7 @@ else
 fi
 LATE_ID="$(curl -s "$BASE_URL/api/v1/bookings/$BK_ID" -H "authorization: Bearer $OPS" | jq -r '.guests[] | select(.full_name == "Late Arrival") | .id')"
 call DELETE "/api/v1/bookings/$BK_ID/guests/$LATE_ID" "$OPS"; expect "remove the guest in room 3" 200
-check "an unnamed room reopens the booking" '.status == "in_progress" and .rooms_named == 2'
+check "an unnamed room reopens the booking" '.status == "processing" and .rooms_named == 2'
 call PATCH "/api/v1/bookings/$BK_ID/rooms/$ROOM_ID" "$OPS" '{"rooms":2}'; expect "give the empty room back" 200
 call POST "/api/v1/bookings/$BK_ID/confirm" "$OPS"; expect "confirm again" 200
 call POST "/api/v1/bookings/$BK_ID/complete" "$OPS"; expect "not completed before check-out" 409
@@ -420,7 +442,76 @@ call GET "/api/v1/room-blocks/$BLOCK_ID" "$SO"
 check "cancelled rooms go back to the block" '.sold == 0 and .available == 120'
 call PATCH "/api/v1/bookings/$BK_ID" "$OPS" '{"notes":"x"}'; expect "a cancelled booking is locked" 409
 call GET "/api/v1/audit?entity_type=booking&entity_id=$BK_ID" "$OWNER"
-check "booking work is audited" '([.data[].action] | index("booking.confirm") != null and index("booking.cancel") != null and index("booking.guest_import") != null)'
+check "booking work is audited" '([.data[].action] | index("booking.create") != null and index("booking.start") != null and index("booking.confirm") != null and index("booking.cancel") != null and index("booking.guest_import") != null)'
+
+# --- Phase 5: staff accounts, editable roles, extra permissions, hotels ------------------
+call GET /api/v1/permissions "$OWNER";        expect "permission list" 200
+check "every permission says its action" '(.data | length) >= 40 and ([.data[].action] | unique) == ["approve","assign","create","delete","edit","view"]'
+call GET /api/v1/departments "$OWNER"
+check "the agency's departments" '([.data[].code] | index("sales_support") != null and index("booking") != null and index("back_office") != null and index("administration") != null)'
+
+ADM_EMAIL="admin.$RUN_ID@agency.test"
+call POST /api/v1/users "$OWNER" "{\"email\":\"$ADM_EMAIL\",\"username\":\"Admin.$RUN_ID\",\"job_title\":\"Office Administrator\",\"full_name\":\"Office Admin\",\"password\":\"$PW\",\"department\":\"administration\",\"roles\":[\"administrator\"]}"
+expect "create an administrator with a username and job title" 201
+ADM_ID="$(jq -r .id <<<"$BODY")"
+check "username lower-cased, job title kept" ".username == \"admin.$RUN_ID\" and .job_title == \"Office Administrator\" and .department == \"administration\""
+call POST /api/v1/users "$OWNER" "{\"email\":\"dupname.$RUN_ID@agency.test\",\"username\":\"admin.$RUN_ID\",\"full_name\":\"X\",\"password\":\"$PW\"}"
+expect "usernames are unique" 409
+call POST /api/v1/users "$OWNER" "{\"email\":\"badname.$RUN_ID@agency.test\",\"username\":\"a@b\",\"full_name\":\"X\",\"password\":\"$PW\"}"
+expect "a username cannot look like an email" 400
+ADM="$(login "admin.$RUN_ID" "$PW")"
+[[ -n "$ADM" ]] && echo "ok    sign in with a username" || { echo "FAIL  username sign-in: $BODY"; failures=$((failures + 1)); }
+
+call POST /api/v1/roles "$ADM" '{"name":"Visa Desk","description":"Handles visa letters","permissions":{"bookings.read":"all","bookings.write":"all","crm.read":"all"}}'
+expect "administrator creates a role" 201
+check "code made from the name" '.code == "visa_desk" and .is_system == false and .permissions["bookings.write"] == "all"'
+call POST /api/v1/roles "$ADM" '{"name":"Visa Desk"}'; expect "role names are unique" 409
+call POST /api/v1/roles "$ADM" '{"name":"Broken","permissions":{"bookings.read":"everything"}}'; expect "a reach must be own, team, department or all" 400
+call POST /api/v1/roles "$ADM" '{"name":"Ghost","permissions":{"ghost.read":"all"}}'; expect "unknown permissions are refused" 400
+call PATCH /api/v1/roles/visa_desk "$ADM" '{"permissions":{"bookings.read":"all","crm.read":"all"}}'; expect "change what a role allows" 200
+check "permission removed" '.permissions | has("bookings.write") | not'
+call PATCH /api/v1/roles/owner "$ADM" '{"name":"Boss"}'; expect "the Owner role is fixed" 403
+call POST /api/v1/roles "$S1" '{"name":"Sneaky"}'; expect "sales cannot create roles" 403
+
+VISA_EMAIL="visa.$RUN_ID@agency.test"
+call POST /api/v1/users "$ADM" "{\"email\":\"$VISA_EMAIL\",\"full_name\":\"Visa Clerk\",\"password\":\"$PW\",\"department\":\"back_office\",\"roles\":[\"visa_desk\"],\"extra_permissions\":{\"hotels.read\":\"all\"}}"
+expect "administrator adds an employee with a custom role and an extra permission" 201
+VISA_ID="$(jq -r .id <<<"$BODY")"
+check "extra permission listed" '.extra_permissions["hotels.read"] == "all" and .roles == ["visa_desk"]'
+VISA="$(login "$VISA_EMAIL" "$PW")"
+call GET /api/v1/hotels "$VISA";               expect "the extra permission opens hotels" 200
+call GET /api/v1/leads "$VISA";                expect "nothing else" 403
+call DELETE /api/v1/roles/visa_desk "$ADM";    expect "a role in use cannot be removed" 409
+call POST /api/v1/users "$ADM" "{\"email\":\"own.$RUN_ID@agency.test\",\"full_name\":\"X\",\"password\":\"$PW\",\"roles\":[\"owner\"]}"
+expect "only an Owner makes someone an Owner" 403
+OWNER_ID="$(jq -r .id <<<"$(curl -s "$BASE_URL/api/v1/auth/me" -H "authorization: Bearer $OWNER")")"
+call POST "/api/v1/users/$OWNER_ID/reset-password" "$ADM"; expect "an administrator cannot reset the Owner's password" 403
+call PATCH "/api/v1/users/$OWNER_ID" "$ADM" '{"full_name":"Someone Else"}'; expect "or rename the Owner" 403
+call POST "/api/v1/users/$VISA_ID/reset-password" "$ADM"; expect "reset a password" 200
+TEMP_PW="$(jq -r .temporary_password <<<"$BODY")"
+check "a temporary password is shown once" '(.temporary_password | length) == 16'
+call GET /api/v1/auth/me "$VISA";              expect "the reset signs the person out" 401
+call POST /api/v1/auth/login "" "{\"email\":\"$VISA_EMAIL\",\"password\":\"$TEMP_PW\"}"
+expect "sign in with the temporary password" 200
+check "and choose a new one" '.user.must_change_password == true'
+VISA="$(jq -r .token <<<"$BODY")"
+call POST /api/v1/auth/password "$VISA" "{\"current_password\":\"$TEMP_PW\",\"new_password\":\"visa-clerk-password-2\"}"
+expect "the person picks their own password" 204
+call GET /api/v1/auth/me "$VISA"
+check "no longer asked to change it" '.must_change_password == false'
+call PATCH "/api/v1/users/$VISA_ID" "$ADM" '{"is_active":false}'; expect "deactivate an employee" 200
+call PATCH "/api/v1/users/$VISA_ID" "$ADM" '{"is_active":true,"roles":[]}'; expect "reactivate and take the role away" 200
+call DELETE /api/v1/roles/visa_desk "$ADM";    expect "an unused custom role can be removed" 204
+call DELETE /api/v1/roles/sales_executive "$ADM"; expect "built-in roles stay" 409
+call GET "/api/v1/audit?entity_type=role&entity_id=visa_desk" "$OWNER"
+check "role changes are audited" '([.data[].action] | index("role.create") != null and index("role.update") != null and index("role.delete") != null)'
+
+call POST /api/v1/hotels "$SO" '{"name":"Lakeside Demo Hotel","city":"Chicago","state":"Illinois","postal_code":"60601","country":"US","is_demo":true}'
+expect "a hotel with a US address" 201
+check "state, postal code and demo flag" '.state == "Illinois" and .postal_code == "60601" and .is_demo == true'
+call GET "/api/v1/hotels?near_city=chicago" "$SO"
+check "hotels in the show's city come first" '.data[0].city == "Chicago"'
+
 
 call POST /api/v1/auth/logout "$MGR";          expect "logout" 204
 call GET /api/v1/auth/me "$MGR";               expect "logged-out token rejected" 401

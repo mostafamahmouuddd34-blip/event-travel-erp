@@ -12,6 +12,8 @@ enum class Scope : int { None = 0, Own = 1, Team = 2, Department = 3, All = 4 };
 
 std::string_view scopeName(Scope scope);
 std::optional<Scope> scopeFromInt(int value);
+// "own", "team", "department" or "all"; nothing for anything else (including "none").
+std::optional<Scope> scopeFromName(std::string_view name);
 
 // The effective permissions of one user: the widest scope granted by any of their roles.
 class PermissionSet {

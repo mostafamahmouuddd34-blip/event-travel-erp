@@ -65,14 +65,16 @@ drogon::Task<drogon::HttpResponsePtr> HotelsController::listHotels(drogon::HttpR
     const std::string search = queryParam(req, "q");
     const std::string country = queryParam(req, "country");
     const bool activeOnly = queryParam(req, "active") == "1";
+    // Hotels in the show's city come first when choosing one for an event.
+    const std::string near = queryParam(req, "near_city");
     auto db = drogon::app().getDbClient();
     const auto rows = co_await db->execSqlCoro(
         hotelSelect() +
             " AND ($1 = '' OR h.name ILIKE '%' || $1 || '%' OR h.city ILIKE '%' || $1 || '%') "
             " AND ($2 = '' OR h.country = upper($2)) "
             " AND (NOT $3::boolean OR h.active) "
-            "ORDER BY h.active DESC, h.city, h.name LIMIT $4::int",
-        search, country, std::string(activeOnly ? "true" : "false"), std::to_string(limitParam(req, 300)));
+            "ORDER BY h.active DESC, ($5 <> '' AND lower(h.city) = lower($5)) DESC, h.city, h.name LIMIT $4::int",
+        search, country, std::string(activeOnly ? "true" : "false"), std::to_string(limitParam(req, 300)), near);
     Json::Value body;
     body["data"] = allJson(rows);
     co_return jsonResponse(body);
@@ -92,9 +94,10 @@ drogon::Task<drogon::HttpResponsePtr> HotelsController::getHotel(drogon::HttpReq
 
 drogon::Task<drogon::HttpResponsePtr> HotelsController::createHotel(drogon::HttpRequestPtr req) {
     const auto ctx = co_await requireUser(req);
-    ctx->require("hotels.write");
+    ctx->require("hotels.create");
     Json::Value values = normalizeOrThrow(requireJsonBody(req), pricing::hotelFields(), true);
     if (!values.isMember("active") || values["active"].isNull()) values["active"] = true;
+    if (!values.isMember("is_demo") || values["is_demo"].isNull()) values["is_demo"] = false;
     values["owner_id"] = ctx->userId;
     auto columns = columnsOf(pricing::hotelFields());
     columns.push_back("owner_id");
@@ -116,6 +119,7 @@ drogon::Task<drogon::HttpResponsePtr> HotelsController::updateHotel(drogon::Http
     requireUuid(id, "Hotel");
     Json::Value changes = normalizeOrThrow(requireJsonBody(req), pricing::hotelFields(), false);
     if (changes.isMember("active") && changes["active"].isNull()) changes["active"] = true;
+    if (changes.isMember("is_demo") && changes["is_demo"].isNull()) changes["is_demo"] = false;
 
     auto db = drogon::app().getDbClient();
     auto tx = TxGuard(co_await db->newTransactionCoro());
@@ -172,7 +176,7 @@ drogon::Task<drogon::HttpResponsePtr> HotelsController::getBlock(drogon::HttpReq
 
 drogon::Task<drogon::HttpResponsePtr> HotelsController::createBlock(drogon::HttpRequestPtr req) {
     const auto ctx = co_await requireUser(req);
-    ctx->require("hotels.write");
+    ctx->require("hotels.create");
     Json::Value values = normalizeOrThrow(requireJsonBody(req), pricing::roomBlockFields(), true);
     if (!values.isMember("status") || values["status"].isNull()) values["status"] = "tentative";
     if (!values.isMember("attrition_pct") || values["attrition_pct"].isNull()) values["attrition_pct"] = 0;

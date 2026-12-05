@@ -97,7 +97,7 @@ drogon::Task<drogon::HttpResponsePtr> CrmController::getCompany(drogon::HttpRequ
 
 drogon::Task<drogon::HttpResponsePtr> CrmController::createCompany(drogon::HttpRequestPtr req) {
     const auto ctx = co_await requireUser(req);
-    const Scope scope = ctx->require("crm.write");
+    const Scope scope = ctx->require("crm.create");
     const auto &body = requireJsonBody(req);
     Json::Value values = normalizeOrThrow(body, core::sales::companyFields(), true);
 
@@ -143,7 +143,7 @@ drogon::Task<drogon::HttpResponsePtr> CrmController::updateCompany(drogon::HttpR
 
 drogon::Task<drogon::HttpResponsePtr> CrmController::createContact(drogon::HttpRequestPtr req, std::string companyId) {
     const auto ctx = co_await requireUser(req);
-    const Scope scope = ctx->require("crm.write");
+    const Scope scope = ctx->require("crm.create");
     requireUuid(companyId, "Company");
     Json::Value values = normalizeOrThrow(requireJsonBody(req), core::sales::contactFields(), true);
     values["company_id"] = companyId;

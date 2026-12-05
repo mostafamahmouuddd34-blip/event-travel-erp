@@ -96,7 +96,7 @@ drogon::Task<drogon::HttpResponsePtr> LeadsController::get(drogon::HttpRequestPt
 
 drogon::Task<drogon::HttpResponsePtr> LeadsController::create(drogon::HttpRequestPtr req) {
     const auto ctx = co_await requireUser(req);
-    ctx->require("leads.write");
+    ctx->require("leads.create");
     const auto &body = requireJsonBody(req);
     Json::Value values = normalizeOrThrow(body, core::sales::leadFields(), true);
     const std::string status = values.get("status", Json::Value()).isString() ? values["status"].asString() : "new";
@@ -185,8 +185,8 @@ drogon::Task<drogon::HttpResponsePtr> LeadsController::assign(drogon::HttpReques
 drogon::Task<drogon::HttpResponsePtr> LeadsController::convert(drogon::HttpRequestPtr req, std::string id) {
     const auto ctx = co_await requireUser(req);
     const Scope leadScope = ctx->require("leads.write");
-    const Scope crmScope = ctx->require("crm.write");
-    ctx->require("pipeline.write");
+    const Scope crmScope = ctx->require("crm.create");
+    ctx->require("pipeline.create");
     requireUuid(id, "Lead");
     const auto &body = requireJsonBody(req);
     const auto companyIdIn = optString(body, "company_id");
@@ -343,8 +343,9 @@ drogon::Task<drogon::HttpResponsePtr> LeadsController::assignees(drogon::HttpReq
         holds = "pipeline.write";
         reach = ctx->require("pipeline.write");
     } else if (module == "bookings") {
-        holds = "bookings.write";
-        reach = ctx->require("bookings.write");
+        // Bookings go to people who process them.
+        holds = "bookings.approve";
+        reach = ctx->require("bookings.assign");
     } else {
         throw ApiError::badRequest("invalid_field", "module must be leads, crm, pipeline or bookings");
     }
@@ -359,8 +360,7 @@ drogon::Task<drogon::HttpResponsePtr> LeadsController::assignees(drogon::HttpReq
         "         WHEN 3 THEN (u.department_id = NULLIF($2, '')::int OR u.id = $1::uuid) "
         "         WHEN 2 THEN (u.manager_id = $1::uuid OR u.id = $1::uuid) "
         "         ELSE u.id = $1::uuid END) "
-        "  AND EXISTS (SELECT 1 FROM user_roles ur JOIN role_permissions rp ON rp.role_id = ur.role_id "
-        "              WHERE ur.user_id = u.id AND rp.permission_key = $4) "
+        "  AND user_has_permission(u.id, $4) "
         "ORDER BY u.full_name",
         a.userId, a.departmentId, a.scope, holds);
     Json::Value body;

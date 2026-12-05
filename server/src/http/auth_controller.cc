@@ -19,22 +19,23 @@ const std::string &dummyHash() {
 }
 
 ApiError invalidCredentials() {
-    return {drogon::k401Unauthorized, "invalid_credentials", "Email or password is incorrect"};
+    return {drogon::k401Unauthorized, "invalid_credentials", "Email, username or password is incorrect"};
 }
 
 }  // namespace
 
 drogon::Task<drogon::HttpResponsePtr> AuthController::login(drogon::HttpRequestPtr req) {
     const auto &body = requireJsonBody(req);
+    // "email" holds what the person typed: their email address or their username.
     const std::string email = core::toLower(core::trim(reqString(body, "email")));
     const std::string password = reqString(body, "password");
     const auto &cfg = settings();
 
     auto db = drogon::app().getDbClient();
     const auto rows = co_await db->execSqlCoro(
-        "SELECT id, password_hash, is_active, full_name, locale, "
+        "SELECT id, password_hash, is_active, full_name, locale, must_change_password, "
         "       (locked_until IS NOT NULL AND locked_until > now()) AS locked "
-        "FROM users WHERE lower(email) = $1",
+        "FROM users WHERE lower(email) = $1 OR username = $1",
         email);
 
     if (rows.empty()) {
@@ -93,6 +94,7 @@ drogon::Task<drogon::HttpResponsePtr> AuthController::login(drogon::HttpRequestP
     out["user"]["id"] = userId;
     out["user"]["full_name"] = user["full_name"].as<std::string>();
     out["user"]["locale"] = user["locale"].as<std::string>();
+    out["user"]["must_change_password"] = user["must_change_password"].as<bool>();
     co_return jsonResponse(out);
 }
 
@@ -119,6 +121,12 @@ drogon::Task<drogon::HttpResponsePtr> AuthController::me(drogon::HttpRequestPtr 
     out["full_name"] = ctx->fullName;
     out["locale"] = ctx->locale;
     out["department_id"] = ctx->departmentId ? Json::Value(*ctx->departmentId) : Json::Value();
+    const auto extra = co_await drogon::app().getDbClient()->execSqlCoro(
+        "SELECT username, job_title, must_change_password FROM users WHERE id = $1::uuid", ctx->userId);
+    const auto &row = extra[0];
+    out["username"] = row["username"].isNull() ? Json::Value() : Json::Value(row["username"].as<std::string>());
+    out["job_title"] = row["job_title"].isNull() ? Json::Value() : Json::Value(row["job_title"].as<std::string>());
+    out["must_change_password"] = row["must_change_password"].as<bool>();
     out["permissions"] = Json::Value(Json::objectValue);
     for (const auto &[key, scope] : ctx->permissions.all()) {
         out["permissions"][key] = std::string(core::scopeName(scope));
@@ -181,7 +189,8 @@ drogon::Task<drogon::HttpResponsePtr> AuthController::changePassword(drogon::Htt
 
     auto tx = TxGuard(co_await db->newTransactionCoro());
     co_await tx->execSqlCoro(
-        "UPDATE users SET password_hash = $2, updated_at = now() WHERE id = $1::uuid",
+        "UPDATE users SET password_hash = $2, must_change_password = FALSE, updated_at = now() "
+        "WHERE id = $1::uuid",
         ctx->userId, core::hashPassword(next));
     // Sign out every other session; keep the one making this request.
     co_await tx->execSqlCoro(

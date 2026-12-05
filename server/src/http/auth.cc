@@ -18,9 +18,13 @@ core::Scope UserContext::require(const std::string &permission, core::Scope mini
 drogon::Task<core::PermissionSet> loadPermissions(const std::string &userId) {
     auto db = drogon::app().getDbClient();
     const auto rows = co_await db->execSqlCoro(
-        "SELECT rp.permission_key, max(rp.scope)::int AS scope "
-        "FROM user_roles ur JOIN role_permissions rp ON rp.role_id = ur.role_id "
-        "WHERE ur.user_id = $1::uuid GROUP BY rp.permission_key",
+        // Roles plus extra grants to this person; the widest reach wins.
+        "SELECT permission_key, max(scope)::int AS scope FROM ("
+        "  SELECT rp.permission_key, rp.scope "
+        "  FROM user_roles ur JOIN role_permissions rp ON rp.role_id = ur.role_id WHERE ur.user_id = $1::uuid "
+        "  UNION ALL "
+        "  SELECT up.permission_key, up.scope FROM user_permissions up WHERE up.user_id = $1::uuid"
+        ") g GROUP BY permission_key",
         userId);
     core::PermissionSet set;
     for (const auto &row : rows) {

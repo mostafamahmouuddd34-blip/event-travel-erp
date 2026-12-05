@@ -5,6 +5,31 @@
 
 namespace erp::core {
 
+bool isValidUsername(const std::string &username) {
+    if (username.size() < 3 || username.size() > 40) return false;
+    const auto ok = [](char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'); };
+    if (!ok(username[0])) return false;
+    for (char c : username) {
+        if (!ok(c) && c != '.' && c != '_' && c != '-') return false;
+    }
+    return true;
+}
+
+bool isPermissionKey(const std::string &key) {
+    if (key.empty() || key.size() > 64 || key.front() == '.' || key.back() == '.') return false;
+    bool dot = false;
+    for (std::size_t i = 0; i < key.size(); ++i) {
+        const char c = key[i];
+        if (c == '.') {
+            if (key[i - 1] == '.') return false;
+            dot = true;
+        } else if (!((c >= 'a' && c <= 'z') || c == '_')) {
+            return false;
+        }
+    }
+    return dot;
+}
+
 bool isPlausibleEmail(const std::string &email) {
     if (email.size() < 3 || email.size() > 254) {
         return false;

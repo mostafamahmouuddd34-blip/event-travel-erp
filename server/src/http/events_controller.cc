@@ -88,7 +88,7 @@ drogon::Task<drogon::HttpResponsePtr> EventsController::get(drogon::HttpRequestP
 
 drogon::Task<drogon::HttpResponsePtr> EventsController::create(drogon::HttpRequestPtr req) {
     const auto ctx = co_await requireUser(req);
-    ctx->require("events.write");
+    ctx->require("events.create");
     Json::Value values = normalizeOrThrow(requireJsonBody(req), core::sales::eventFields(), true);
     checkDates(values);
     values["owner_id"] = ctx->userId;

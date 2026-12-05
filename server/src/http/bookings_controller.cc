@@ -56,12 +56,16 @@ const char *kRoomFacts =
 std::string bookingSelect() {
     return std::string("SELECT json_build_object("
                        "  'id', b.id, 'number', b.number, 'status', b.status, 'notes', b.notes, "
-                       "  'cancel_reason', b.cancel_reason, "
-                       "  'confirmed_at', iso_utc(b.confirmed_at), 'cancelled_at', iso_utc(b.cancelled_at), "
+                       "  'cancel_reason', b.cancel_reason, 'payment_status', b.payment_status, "
+                       "  'amount_paid', b.amount_paid::text, 'guests_expected', b.guests_expected, "
+                       "  'special_requests', b.special_requests, 'is_demo', b.is_demo, "
+                       "  'started_at', iso_utc(b.started_at), 'confirmed_at', iso_utc(b.confirmed_at), 'cancelled_at', iso_utc(b.cancelled_at), "
                        "  'completed_at', iso_utc(b.completed_at), ") +
            kRoomFacts +
            "  'quote', json_build_object('id', q.id, 'number', q.number, 'version', q.version, "
            "     'total', q.total::text, 'currency', q.currency), "
+           "  'lead', CASE WHEN ol.id IS NULL THEN NULL ELSE json_build_object("
+           "     'id', ol.id, 'company_name', ol.company_name, 'contact_name', ol.contact_name) END, "
            "  'opportunity', json_build_object('id', o.id, 'title', o.title, 'owner_id', o.owner_id, "
            "     'company', json_build_object('id', oc.id, 'name', oc.name), "
            "     'contact', CASE WHEN oct.id IS NULL THEN NULL ELSE json_build_object("
@@ -78,6 +82,7 @@ std::string bookingSelect() {
            "JOIN companies oc ON oc.id = o.company_id "
            "LEFT JOIN contacts oct ON oct.id = o.contact_id "
            "LEFT JOIN events oe ON oe.id = o.event_id "
+           "LEFT JOIN leads ol ON ol.id = o.lead_id "
            "JOIN users ou ON ou.id = o.owner_id "
            "LEFT JOIN users ba ON ba.id = b.assignee_id "
            "WHERE TRUE ";
@@ -95,7 +100,8 @@ const char *kRoomSelect =
     "     'check_in', rb.check_in, 'check_out', rb.check_out, 'release_date', rb.release_date, "
     "     'breakfast', rb.breakfast, 'cancellation_terms', rb.cancellation_terms, "
     "     'hotel', json_build_object('id', h.id, 'name', h.name, 'stars', h.stars, 'city', h.city, "
-    "        'country', h.country, 'address', h.address, 'phone', h.phone, 'email', h.email)) "
+    "        'state', h.state, 'postal_code', h.postal_code, 'country', h.country, 'address', h.address, "
+    "        'phone', h.phone, 'email', h.email, 'is_demo', h.is_demo)) "
     ")::text "
     "FROM booking_rooms br JOIN room_blocks rb ON rb.id = br.room_block_id JOIN hotels h ON h.id = rb.hotel_id "
     "WHERE br.booking_id = $1::uuid ORDER BY h.name, rb.room_type, br.created_at";
@@ -138,11 +144,11 @@ void requireAction(const Json::Value &booking, const std::string &action) {
     }
 }
 
-// Locks the booking and loads it within the caller's bookings.write reach.
+// Locks the booking and loads it within the caller's reach for `permission`.
 drogon::Task<Json::Value> lockForWrite(const drogon::orm::DbClientPtr &tx, const UserContext &ctx,
-                                       const std::string &id) {
+                                       const std::string &id, const std::string &permission = "bookings.write") {
     requireUuid(id, "Booking");
-    const Scope scope = ctx.require("bookings.write");
+    const Scope scope = ctx.require(permission);
     co_await tx->execSqlCoro("SELECT 1 FROM bookings WHERE id = $1::uuid FOR UPDATE", id);
     co_return co_await fetchBooking(tx, ctx, scope, id);
 }
@@ -164,12 +170,12 @@ std::vector<bk::RoomState> roomStates(const Json::Value &booking) {
 }
 
 // A confirmed booking that no longer meets the bar (a room unconfirmed, a room left without a
-// name) goes back to in progress, so the list never shows it as done when it is not.
+// name) goes back to processing, so the list never shows it as done when it is not.
 drogon::Task<Json::Value> settle(const drogon::orm::DbClientPtr &tx, const UserContext &ctx, const std::string &id) {
     Json::Value after = co_await fetchBooking(tx, ctx, Scope::All, id);
     if (after["status"].asString() == "confirmed" && bk::confirmBlocker(roomStates(after))) {
         co_await tx->execSqlCoro(
-            "UPDATE bookings SET status = 'in_progress', confirmed_at = NULL, updated_at = now() WHERE id = $1::uuid",
+            "UPDATE bookings SET status = 'processing', confirmed_at = NULL, updated_at = now() WHERE id = $1::uuid",
             id);
         after = co_await fetchBooking(tx, ctx, Scope::All, id);
     }
@@ -260,19 +266,20 @@ drogon::Task<drogon::HttpResponsePtr> BookingsController::list(drogon::HttpReque
     auto db = drogon::app().getDbClient();
     const auto rows = co_await db->execSqlCoro(
         bookingSelect() + " AND " + bookingScopeSql() +
-            " AND ($4 = '' OR b.status = $4) "
+            // 'open' is everything the booking team still has to finish.
+            " AND ($4 = '' OR b.status = $4 OR ($4 = 'open' AND b.status IN ('pending', 'processing'))) "
             " AND ($5 = '' OR o.event_id = NULLIF($5, '')::uuid) "
             " AND ($6 = '' OR oc.name ILIKE '%' || $6 || '%' OR o.title ILIKE '%' || $6 || '%' "
             "      OR ('B-' || b.number) ILIKE '%' || $6 || '%' "
             "      OR EXISTS (SELECT 1 FROM booking_guests g WHERE g.booking_id = b.id "
             "                 AND g.full_name ILIKE '%' || $6 || '%')) "
             " AND (NOT $7::boolean OR b.assignee_id = $1::uuid) "
-            // Due: still in progress and the hotel wants names within two weeks (or already late).
-            " AND (NOT $8::boolean OR (b.status = 'in_progress' AND EXISTS ("
+            // Due: still open and the hotel wants names within two weeks (or already late).
+            " AND (NOT $8::boolean OR (b.status IN ('pending', 'processing') AND EXISTS ("
             "      SELECT 1 FROM booking_rooms br JOIN room_blocks rb ON rb.id = br.room_block_id "
             "      WHERE br.booking_id = b.id AND br.rooms > 0 "
             "        AND COALESCE(rb.release_date, rb.check_in - 14) <= current_date + 14))) "
-            "ORDER BY CASE b.status WHEN 'in_progress' THEN 0 WHEN 'confirmed' THEN 1 ELSE 2 END, "
+            "ORDER BY CASE b.status WHEN 'pending' THEN 0 WHEN 'processing' THEN 1 WHEN 'confirmed' THEN 2 ELSE 3 END, "
             "  (SELECT min(COALESCE(rb.release_date, rb.check_in - 14)) FROM booking_rooms br "
             "   JOIN room_blocks rb ON rb.id = br.room_block_id WHERE br.booking_id = b.id AND br.rooms > 0) "
             "  NULLS LAST, b.number DESC "
@@ -284,6 +291,64 @@ drogon::Task<drogon::HttpResponsePtr> BookingsController::list(drogon::HttpReque
     Json::Value body;
     body["data"] = list;
     co_return jsonResponse(body);
+}
+
+// Sales creates the booking once the client has accepted the quote and paid at least a deposit.
+// It starts as pending, holding the quote's rooms, until the booking team picks it up.
+drogon::Task<drogon::HttpResponsePtr> BookingsController::create(drogon::HttpRequestPtr req) {
+    const auto ctx = co_await requireUser(req);
+    const auto a = scopeArgs(*ctx, ctx->require("bookings.create"));
+    const Json::Value &body = requireJsonBody(req);
+    const std::string quoteId = core::toLower(reqString(body, "quote_id"));
+    requireUuid(quoteId, "Quote");
+    Json::Value values = normalizeOrThrow(body, bk::bookingFields(), false);
+    values.removeMember("assignee_id");
+    std::optional<bool> isDemo;
+    if (body.isMember("is_demo")) {
+        if (!body["is_demo"].isBool()) {
+            throw ApiError::badRequest("invalid_field", "is_demo must be true or false");
+        }
+        isDemo = body["is_demo"].asBool();
+    }
+
+    auto db = drogon::app().getDbClient();
+    auto tx = TxGuard(co_await db->newTransactionCoro());
+    const auto quotes = co_await tx->execSqlCoro(
+        "SELECT q.status, q.opportunity_id::text AS opportunity_id, "
+        "       EXISTS (SELECT 1 FROM bookings bk WHERE bk.quote_id = q.id) AS booked "
+        "FROM quotes q JOIN opportunities o ON o.id = q.opportunity_id "
+        "WHERE q.id = $4::uuid AND " + ownerScopeSql("o.owner_id") + " FOR UPDATE OF q",
+        a.userId, a.departmentId, a.scope, quoteId);
+    if (quotes.empty()) {
+        throw ApiError::notFound("Quote");
+    }
+    if (quotes[0]["booked"].as<bool>()) {
+        throw conflict("booking_exists", "This quote already has a booking");
+    }
+    if (const auto problem = bk::checkCanCreateBooking(quotes[0]["status"].as<std::string>(),
+                                                       text(values["payment_status"]), text(values["amount_paid"]))) {
+        throw conflict(*problem, *problem == "quote_not_accepted"
+                                     ? "Only a quote the client accepted can be booked"
+                                     : "Record the client's payment (a deposit or full payment) first");
+    }
+    values["quote_id"] = quoteId;
+    values["opportunity_id"] = quotes[0]["opportunity_id"].as<std::string>();
+    values["created_by"] = ctx->userId;
+    values["is_demo"] = isDemo.value_or(false);
+    std::vector<std::string> columns = {"quote_id", "opportunity_id", "created_by", "is_demo"};
+    for (const auto &c : columnsOf(bk::bookingFields())) {
+        if (values.isMember(c) && c != "assignee_id") columns.push_back(c);
+    }
+    const std::string id = co_await insertRecord(tx.get(), "bookings", columns, values);
+    co_await tx->execSqlCoro(
+        "INSERT INTO booking_rooms (booking_id, room_block_id, rooms) "
+        "SELECT $1::uuid, room_block_id, sum(quantity) FROM quote_lines "
+        "WHERE quote_id = $2::uuid AND room_block_id IS NOT NULL GROUP BY room_block_id",
+        id, quoteId);
+    const Json::Value after = co_await fetchBooking(tx.get(), *ctx, Scope::All, id);
+    co_await audit(tx.get(), *ctx, req, "booking.create", id, Json::Value(), after);
+    co_await tx.commit();
+    co_return jsonResponse(after, drogon::k201Created);
 }
 
 drogon::Task<drogon::HttpResponsePtr> BookingsController::get(drogon::HttpRequestPtr req, std::string id) {
@@ -345,14 +410,20 @@ drogon::Task<drogon::HttpResponsePtr> BookingsController::roomingList(drogon::Ht
 
 drogon::Task<drogon::HttpResponsePtr> BookingsController::update(drogon::HttpRequestPtr req, std::string id) {
     const auto ctx = co_await requireUser(req);
-    const Json::Value changes = normalizeOrThrow(requireJsonBody(req), bk::bookingFields(), false);
+    Json::Value changes = normalizeOrThrow(requireJsonBody(req), bk::bookingFields(), false);
     auto db = drogon::app().getDbClient();
     auto tx = TxGuard(co_await db->newTransactionCoro());
     const Json::Value before = co_await lockForWrite(tx.get(), *ctx, id);
     requireAction(before, "edit");
-    if (changes.isMember("assignee_id") && !changes["assignee_id"].isNull()) {
-        co_await requireAssignable(tx.get(), *ctx, ctx->require("bookings.write"), changes["assignee_id"].asString(),
-                                   "bookings.write");
+    if (changes.isMember("assignee_id") && text(changes["assignee_id"]) != text(before["assignee"]["id"])) {
+        const Scope assign = ctx->require("bookings.assign");
+        if (!changes["assignee_id"].isNull()) {
+            co_await requireAssignable(tx.get(), *ctx, assign, changes["assignee_id"].asString(), "bookings.approve");
+        }
+    }
+    // Payment status and amount are required columns: an empty value keeps the current one.
+    for (const char *key : {"payment_status", "amount_paid"}) {
+        if (changes.isMember(key) && changes[key].isNull()) changes.removeMember(key);
     }
     co_await updateRecord(tx.get(), "bookings", id, columnsOf(bk::bookingFields()), changes);
     const Json::Value after = co_await fetchBooking(tx.get(), *ctx, Scope::All, id);
@@ -549,7 +620,11 @@ drogon::Task<drogon::HttpResponsePtr> BookingsController::deleteGuest(drogon::Ht
 
 drogon::Task<drogon::HttpResponsePtr> BookingsController::action(drogon::HttpRequestPtr req, std::string id,
                                                                  std::string verb) {
-    static const std::set<std::string> verbs = {"confirm", "reopen", "complete", "cancel", "assign"};
+    // start, confirm, reopen and complete move the booking along (bookings.approve); cancel needs
+    // bookings.delete; assign seats guests without a room (bookings.write).
+    static const std::map<std::string, std::string> verbs = {
+        {"start", "bookings.approve"},    {"confirm", "bookings.approve"}, {"reopen", "bookings.approve"},
+        {"complete", "bookings.approve"}, {"cancel", "bookings.delete"},   {"assign", "bookings.write"}};
     if (!verbs.contains(verb)) {
         throw ApiError::notFound("Action");
     }
@@ -558,10 +633,16 @@ drogon::Task<drogon::HttpResponsePtr> BookingsController::action(drogon::HttpReq
     const Json::Value body = bodyPtr && bodyPtr->isObject() ? *bodyPtr : Json::Value(Json::objectValue);
     auto db = drogon::app().getDbClient();
     auto tx = TxGuard(co_await db->newTransactionCoro());
-    const Json::Value before = co_await lockForWrite(tx.get(), *ctx, id);
+    const Json::Value before = co_await lockForWrite(tx.get(), *ctx, id, verbs.at(verb));
     requireAction(before, verb == "assign" ? "edit" : verb);
 
-    if (verb == "confirm") {
+    if (verb == "start") {
+        // The booking team picks it up; whoever starts it runs it unless someone already does.
+        co_await tx->execSqlCoro(
+            "UPDATE bookings SET status = 'processing', started_at = now(), "
+            "  assignee_id = COALESCE(assignee_id, $2::uuid), updated_at = now() WHERE id = $1::uuid",
+            id, ctx->userId);
+    } else if (verb == "confirm") {
         if (const auto blocker = bk::confirmBlocker(roomStates(before))) {
             throw conflict(*blocker, *blocker == "rooms_unconfirmed"
                                          ? "Record the hotel's confirmation number for every room first"
@@ -571,7 +652,7 @@ drogon::Task<drogon::HttpResponsePtr> BookingsController::action(drogon::HttpReq
             "UPDATE bookings SET status = 'confirmed', confirmed_at = now(), updated_at = now() WHERE id = $1::uuid", id);
     } else if (verb == "reopen") {
         co_await tx->execSqlCoro(
-            "UPDATE bookings SET status = 'in_progress', confirmed_at = NULL, updated_at = now() WHERE id = $1::uuid",
+            "UPDATE bookings SET status = 'processing', confirmed_at = NULL, updated_at = now() WHERE id = $1::uuid",
             id);
     } else if (verb == "complete") {
         const auto over = co_await tx->execSqlCoro(

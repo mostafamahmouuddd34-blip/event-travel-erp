@@ -13,14 +13,38 @@ namespace erp::core::bookings {
 using T = FieldType;
 
 const std::vector<std::string> &bookingStatuses() {
-    static const std::vector<std::string> v = {"in_progress", "confirmed", "completed", "cancelled"};
+    static const std::vector<std::string> v = {"pending", "processing", "confirmed", "completed", "cancelled"};
     return v;
+}
+
+const std::vector<std::string> &paymentStatuses() {
+    static const std::vector<std::string> v = {"unpaid", "deposit", "paid", "refunded"};
+    return v;
+}
+
+std::optional<std::string> checkCanCreateBooking(const std::string &quoteStatus, const std::string &paymentStatus,
+                                                 const std::string &amountPaid) {
+    if (quoteStatus != "accepted") {
+        return "quote_not_accepted";
+    }
+    if (paymentStatus != "deposit" && paymentStatus != "paid") {
+        return "payment_required";
+    }
+    const auto amount = normalizeMoney(amountPaid);
+    if (!amount || *amount == "0.00") {
+        return "payment_required";
+    }
+    return std::nullopt;
 }
 
 const std::vector<FieldSpec> &bookingFields() {
     static const std::vector<FieldSpec> v = {
         {.name = "assignee_id", .type = T::Uuid},
         {.name = "notes", .type = T::LongText},
+        {.name = "payment_status", .type = T::Enum, .options = paymentStatuses()},
+        {.name = "amount_paid", .type = T::Money},
+        {.name = "guests_expected", .type = T::Integer, .minInt = 1, .maxInt = 100'000},
+        {.name = "special_requests", .type = T::LongText},
     };
     return v;
 }
@@ -51,11 +75,12 @@ const std::vector<FieldSpec> &guestFields() {
 
 std::optional<std::string> checkBookingAction(const std::string &status, const std::string &action) {
     static const std::map<std::string, std::set<std::string>> from = {
-        {"edit", {"in_progress", "confirmed"}},
-        {"confirm", {"in_progress"}},
+        {"edit", {"pending", "processing", "confirmed"}},
+        {"start", {"pending"}},
+        {"confirm", {"processing"}},
         {"reopen", {"confirmed"}},
         {"complete", {"confirmed"}},
-        {"cancel", {"in_progress", "confirmed"}},
+        {"cancel", {"pending", "processing", "confirmed"}},
     };
     const auto it = from.find(action);
     if (it == from.end() || !it->second.contains(status)) {

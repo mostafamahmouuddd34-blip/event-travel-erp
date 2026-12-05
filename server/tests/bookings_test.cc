@@ -7,19 +7,34 @@ using namespace erp::core;
 using namespace erp::core::bookings;
 
 TEST(Bookings, ActionsFollowTheStatus) {
-    EXPECT_FALSE(checkBookingAction("in_progress", "edit"));
+    EXPECT_FALSE(checkBookingAction("pending", "edit"));
+    EXPECT_FALSE(checkBookingAction("processing", "edit"));
     EXPECT_FALSE(checkBookingAction("confirmed", "edit"));
     EXPECT_EQ(checkBookingAction("cancelled", "edit"), "invalid_status");
     EXPECT_EQ(checkBookingAction("completed", "edit"), "invalid_status");
-    EXPECT_FALSE(checkBookingAction("in_progress", "confirm"));
+    EXPECT_FALSE(checkBookingAction("pending", "start"));
+    EXPECT_EQ(checkBookingAction("processing", "start"), "invalid_status");
+    EXPECT_EQ(checkBookingAction("pending", "confirm"), "invalid_status");
+    EXPECT_FALSE(checkBookingAction("processing", "confirm"));
     EXPECT_EQ(checkBookingAction("confirmed", "confirm"), "invalid_status");
     EXPECT_FALSE(checkBookingAction("confirmed", "reopen"));
     EXPECT_FALSE(checkBookingAction("confirmed", "complete"));
-    EXPECT_EQ(checkBookingAction("in_progress", "complete"), "invalid_status");
-    EXPECT_FALSE(checkBookingAction("in_progress", "cancel"));
+    EXPECT_EQ(checkBookingAction("processing", "complete"), "invalid_status");
+    EXPECT_FALSE(checkBookingAction("pending", "cancel"));
+    EXPECT_FALSE(checkBookingAction("processing", "cancel"));
     EXPECT_FALSE(checkBookingAction("confirmed", "cancel"));
     EXPECT_EQ(checkBookingAction("cancelled", "cancel"), "invalid_status");
-    EXPECT_EQ(checkBookingAction("in_progress", "explode"), "invalid_status");
+    EXPECT_EQ(checkBookingAction("processing", "explode"), "invalid_status");
+}
+
+TEST(Bookings, SalesCreatesABookingOnceTheClientHasPaid) {
+    EXPECT_FALSE(checkCanCreateBooking("accepted", "deposit", "500"));
+    EXPECT_FALSE(checkCanCreateBooking("accepted", "paid", "1200.50"));
+    EXPECT_EQ(checkCanCreateBooking("sent", "paid", "1200"), "quote_not_accepted");
+    EXPECT_EQ(checkCanCreateBooking("accepted", "unpaid", "100"), "payment_required");
+    EXPECT_EQ(checkCanCreateBooking("accepted", "refunded", "100"), "payment_required");
+    EXPECT_EQ(checkCanCreateBooking("accepted", "paid", "0"), "payment_required");
+    EXPECT_EQ(checkCanCreateBooking("accepted", "paid", "abc"), "payment_required");
 }
 
 TEST(Bookings, Label) { EXPECT_EQ(bookingLabel(2001), "B-2001"); }

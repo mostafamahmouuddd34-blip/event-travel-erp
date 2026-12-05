@@ -117,8 +117,7 @@ drogon::Task<> requireAssignable(const drogon::orm::DbClientPtr &db, const UserC
         "         WHEN 3 THEN (u.department_id = NULLIF($2, '')::int OR u.id = $1::uuid) "
         "         WHEN 2 THEN (u.manager_id = $1::uuid OR u.id = $1::uuid) "
         "         ELSE u.id = $1::uuid END) "
-        "  AND EXISTS (SELECT 1 FROM user_roles ur JOIN role_permissions rp ON rp.role_id = ur.role_id "
-        "              WHERE ur.user_id = u.id AND rp.permission_key = $5)",
+        "  AND user_has_permission(u.id, $5)",
         args.userId, args.departmentId, args.scope, userId, permission);
     if (rows.empty()) {
         throw ApiError::badRequest("invalid_owner",

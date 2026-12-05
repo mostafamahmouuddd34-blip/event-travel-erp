@@ -27,7 +27,7 @@ ALTER TABLE bookings
         CHECK (payment_status IN ('unpaid', 'deposit', 'paid', 'refunded')),
     ADD COLUMN amount_paid NUMERIC(12, 2) NOT NULL DEFAULT 0 CHECK (amount_paid >= 0),
     ADD COLUMN guests_expected INTEGER CHECK (guests_expected BETWEEN 1 AND 100000),
-    ADD COLUMN special_requests TEXT CHECK (length(special_requests) <= 2000),
+    ADD COLUMN special_requests TEXT CHECK (length(special_requests) <= 10000),
     ADD COLUMN started_at TIMESTAMPTZ,
     -- Sample records shown for demonstration, never real business.
     ADD COLUMN is_demo BOOLEAN NOT NULL DEFAULT FALSE;
@@ -205,3 +205,10 @@ CREATE TABLE user_permissions (
     created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
     PRIMARY KEY (user_id, permission_key)
 );
+
+-- Whether a person holds a permission through any role or an extra grant, at any reach.
+CREATE FUNCTION user_has_permission(uid UUID, perm TEXT) RETURNS BOOLEAN
+    LANGUAGE sql STABLE
+    AS $$ SELECT EXISTS (SELECT 1 FROM user_roles ur JOIN role_permissions rp ON rp.role_id = ur.role_id
+                         WHERE ur.user_id = uid AND rp.permission_key = perm)
+              OR EXISTS (SELECT 1 FROM user_permissions up WHERE up.user_id = uid AND up.permission_key = perm) $$;

@@ -94,7 +94,7 @@ drogon::Task<drogon::HttpResponsePtr> PipelineController::get(drogon::HttpReques
 
 drogon::Task<drogon::HttpResponsePtr> PipelineController::create(drogon::HttpRequestPtr req) {
     const auto ctx = co_await requireUser(req);
-    const Scope scope = ctx->require("pipeline.write");
+    const Scope scope = ctx->require("pipeline.create");
     const auto &body = requireJsonBody(req);
     Json::Value values = normalizeOrThrow(body, core::sales::opportunityFields(), true);
     if (!values.isMember("stage") || values["stage"].isNull()) values["stage"] = "prospecting";

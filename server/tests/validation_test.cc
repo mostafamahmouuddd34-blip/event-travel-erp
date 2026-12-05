@@ -29,3 +29,22 @@ TEST(Validation, TrimAndLower) {
     EXPECT_EQ(trim("   "), "");
     EXPECT_EQ(toLower("Sales@Agency.COM"), "sales@agency.com");
 }
+
+TEST(Validation, Usernames) {
+    EXPECT_TRUE(erp::core::isValidUsername("mustafa"));
+    EXPECT_TRUE(erp::core::isValidUsername("m.sobig_h-2"));
+    EXPECT_FALSE(erp::core::isValidUsername("ab"));
+    EXPECT_FALSE(erp::core::isValidUsername("Mustafa"));
+    EXPECT_FALSE(erp::core::isValidUsername(".hidden"));
+    EXPECT_FALSE(erp::core::isValidUsername("name@agency"));
+    EXPECT_FALSE(erp::core::isValidUsername(std::string(41, 'a')));
+}
+
+TEST(Validation, PermissionKeys) {
+    EXPECT_TRUE(erp::core::isPermissionKey("bookings.write"));
+    EXPECT_TRUE(erp::core::isPermissionKey("pricing.cost.read"));
+    EXPECT_FALSE(erp::core::isPermissionKey("bookings"));
+    EXPECT_FALSE(erp::core::isPermissionKey("bookings..write"));
+    EXPECT_FALSE(erp::core::isPermissionKey("Bookings.Write"));
+    EXPECT_FALSE(erp::core::isPermissionKey("x.y'; drop"));
+}

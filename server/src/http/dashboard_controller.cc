@@ -372,10 +372,16 @@ drogon::Task<drogon::HttpResponsePtr> DashboardController::get(drogon::HttpReque
         const auto a = scopeArgs(*ctx, scope);
         const std::string reach = "(" + ownerScopeSql("o.owner_id") + " OR b.assignee_id = $1::uuid)";
         const auto counts = co_await db->execSqlCoro(
-            "SELECT count(*) FILTER (WHERE b.status = 'in_progress')::int AS in_progress, "
+            "SELECT count(*) FILTER (WHERE b.status = 'pending')::int AS pending, "
+            "  count(*) FILTER (WHERE b.status = 'processing')::int AS processing, "
             "  count(*) FILTER (WHERE b.status = 'confirmed')::int AS confirmed, "
-            "  COALESCE(sum(r.unconfirmed) FILTER (WHERE b.status = 'in_progress'), 0)::int AS rooms_unconfirmed, "
-            "  COALESCE(sum(r.unnamed) FILTER (WHERE b.status = 'in_progress'), 0)::int AS rooms_unnamed "
+            "  COALESCE(sum(r.unconfirmed) FILTER (WHERE b.status IN ('pending', 'processing')), 0)::int "
+            "    AS rooms_unconfirmed, "
+            "  COALESCE(sum(r.unnamed) FILTER (WHERE b.status IN ('pending', 'processing')), 0)::int AS rooms_unnamed, "
+            // Deals the client said yes to that Sales has not booked yet.
+            "  (SELECT count(*) FROM quotes q JOIN opportunities o ON o.id = q.opportunity_id "
+            "   WHERE q.status = 'accepted' AND NOT EXISTS (SELECT 1 FROM bookings x WHERE x.quote_id = q.id) "
+            "     AND " + ownerScopeSql("o.owner_id") + ")::int AS awaiting_booking "
             "FROM bookings b JOIN opportunities o ON o.id = b.opportunity_id "
             "LEFT JOIN LATERAL (SELECT "
             "    sum(br.rooms) FILTER (WHERE br.confirmation_no IS NULL) AS unconfirmed, "
@@ -398,12 +404,13 @@ drogon::Task<drogon::HttpResponsePtr> DashboardController::get(drogon::HttpReque
             "JOIN LATERAL (SELECT min(COALESCE(rb.release_date, rb.check_in - 14)) AS due, sum(br.rooms) AS rooms "
             "  FROM booking_rooms br JOIN room_blocks rb ON rb.id = br.room_block_id "
             "  WHERE br.booking_id = b.id AND br.rooms > 0) d ON d.due IS NOT NULL "
-            "WHERE b.status = 'in_progress' AND d.due <= current_date + 14 AND " + reach +
+            "WHERE b.status IN ('pending', 'processing') AND d.due <= current_date + 14 AND " + reach +
                 " ORDER BY d.due, b.number LIMIT 5",
             a.userId, a.departmentId, a.scope);
         Json::Value bookings;
         bookings["scope"] = std::string(core::scopeName(scope));
-        for (const char *k : {"in_progress", "confirmed", "rooms_unconfirmed", "rooms_unnamed"}) {
+        for (const char *k : {"pending", "processing", "confirmed", "rooms_unconfirmed", "rooms_unnamed",
+                              "awaiting_booking"}) {
             bookings[k] = counts[0][k].as<int>();
         }
         Json::Value list = allJson(due);
