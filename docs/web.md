@@ -50,6 +50,14 @@ without `pricing.cost.read`, and the pages show them only when present (with `ca
 navigation, buttons and internal cost are hidden by the `@media print` rules in `styles.css`
 (`.no-print`, `.print-only`).
 
+## Bookings and vouchers
+
+The booking page groups the rooming list by hotel and room, folding runs of three or more empty
+rooms into one row. The rooming list downloads as a CSV through `bookingsApi.downloadRoomingList`
+(the request needs the sign-in token, so it is fetched and saved rather than linked). Vouchers
+live at `/bookings/{id}/vouchers`: one card per room that the hotel confirmed and that has
+guests, printed one per page.
+
 ## Adding a screen
 
 1. Add API calls to `src/api/endpoints.ts` and types to `src/api/types.ts`.

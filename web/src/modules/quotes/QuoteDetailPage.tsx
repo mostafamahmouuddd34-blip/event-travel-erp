@@ -95,6 +95,11 @@ export function QuoteDetailPage() {
               </button>
             )}
             {canWrite && (q.status === "sent" || q.status === "declined") && button("revise", t("quotes.actions.revise"))}
+            {q.booking_id && (
+              <Link className="button button-primary" to={`/bookings/${q.booking_id}`}>
+                {t("bookings.deal_booking")}
+              </Link>
+            )}
             <button type="button" className="button button-ghost" onClick={() => window.print()}>
               {t("quotes.print")}
             </button>

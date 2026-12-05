@@ -118,6 +118,35 @@ floor, `below_floor`, or `none`). Percentages are decimal strings (`"12.50"`).
 The dashboard adds `inventory` (for `hotels.read`; `exposure_totals` only with cost access) and
 `quotes` (counts in scope and `waiting_for_me`).
 
+## Bookings (Phase 4)
+
+Accepting a quote opens a booking that holds its rooms: one `booking_rooms` row per block,
+with the rooms quoted. From then on a block's `sold` counts the rooms in bookings that are not
+cancelled, so giving rooms back or cancelling frees them for other quotes. Who sees a booking
+follows the deal owner's scope, as for quotes, plus the booking's assignee. Each booking has
+`label` ("B-2001"), `rooms_total`, `rooms_confirmed`, `rooms_named` (rooms with at least one
+guest), `guest_count`, `unassigned_count`, `check_in`, `check_out` and `rooming_due` (the
+block's release date, else two weeks before check-in).
+
+| Method and path | Permission | Notes |
+| --- | --- | --- |
+| `GET /bookings` | `bookings.read` | Filters `status`, `event_id`, `q` (client, deal, booking number or guest name), `assignee=me`, `due=1` (in progress with names due within 14 days or late) |
+| `GET /bookings/{id}` | `bookings.read` | Includes `rooms` (with the block and hotel, `confirmation_no`, `occupancy`, `named_rooms`) and `guests` |
+| `PATCH /bookings/{id}` | `bookings.write` | `{assignee_id?, notes?}`; the assignee must hold `bookings.write` (see `GET /assignees?module=bookings`) |
+| `PATCH /bookings/{id}/rooms/{room}` | `bookings.write` | `{confirmation_no?, rooms?, occupancy? (1-4)}`. More rooms only if the block has them (409 `not_enough_rooms`); fewer not below a room with guests (409 `rooms_in_use`); occupancy not below a room's guests (409 `room_full`) |
+| `POST /bookings/{id}/guests` | `bookings.write` | `{full_name, email?, phone?, nationality?, booking_room_id?, room_no?, arrival?, departure?, requests?}`. Without `room_no` the first room with space; the stay must be within the block's dates (400 `invalid_dates`); 409 `room_full` |
+| `PATCH /bookings/{id}/guests/{guest}`, `DELETE ...` | `bookings.write` | Same fields; moving to another room set without a number picks the first free room |
+| `POST /bookings/{id}/guests/import` | `bookings.write` | `{text}`: pasted rows, tab- or comma-separated: name, email, phone, nationality. A header row is skipped; up to 1,000 lines; any bad line rejects the paste (400 `invalid_row`, "Line N: ...") |
+| `POST /bookings/{id}/assign` | `bookings.write` | Seats every guest without a room, in the order they were added, filling each room to its occupancy |
+| `POST /bookings/{id}/confirm` | `bookings.write` | Every room held needs the hotel's confirmation (409 `rooms_unconfirmed`) and a guest (409 `names_missing`). A confirmed booking that loses either goes back to `in_progress` by itself |
+| `POST /bookings/{id}/reopen`, `.../complete` | `bookings.write` | Confirmed only; complete after the last check-out (409 `stay_not_over`) |
+| `POST /bookings/{id}/cancel` | `bookings.write` | `{reason}`; rooms go back to the blocks; the booking is then locked (409 `booking_locked`) |
+| `GET /bookings/{id}/rooming-list.csv` | `bookings.read` | The rooming list for the hotel, UTF-8 with a byte-order mark; `room_id` limits it to one hotel. Cells a spreadsheet would run as formulas are prefixed with an apostrophe |
+
+Quotes gain `booking_id`. The dashboard adds `bookings` (for `bookings.read`): counts in progress
+and confirmed, rooms waiting for hotels or names, and `rooming_due` (up to five bookings whose
+names are due within two weeks).
+
 ## Seeded roles
 
 `owner`, `department_manager`, `researcher`, `sales_executive`, `sales_manager`,

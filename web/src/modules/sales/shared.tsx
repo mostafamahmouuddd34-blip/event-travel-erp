@@ -62,7 +62,7 @@ export function CountrySelect({
 export const CURRENCIES = ["USD", "EUR", "GBP", "AED", "SAR", "EGP", "QAR", "KWD", "TRY", "CNY"];
 
 // People the signed-in user may give a record to, from the server's assignees list.
-export function useAssignees(module: "leads" | "crm" | "pipeline", enabled = true) {
+export function useAssignees(module: "leads" | "crm" | "pipeline" | "bookings", enabled = true) {
   return useQuery({
     queryKey: ["assignees", module],
     queryFn: () => leadsApi.assignees(module),

@@ -6,6 +6,7 @@ import type { ActivityItem } from "../../api/types";
 import { Badge, Card, ErrorMessage, Stat, useLang } from "../../components/ui";
 import { countryName, formatDateRange, formatDateTime, formatNumber, formatRelative, formatTotals } from "../../i18n/format";
 import { departmentName, useDepartments } from "../departments";
+import { DueDate } from "../bookings/shared";
 
 const entityPath = (type: string, id: string) =>
   type === "lead" ? `/leads/${id}` : type === "company" ? `/companies/${id}` : `/pipeline/${id}`;
@@ -143,6 +144,38 @@ export function DashboardPage() {
             </Card>
           )}
         </div>
+      )}
+
+      {d.bookings && (
+        <Card title={t("dashboard.bookings")} action={<Link to="/bookings">{t("dashboard.view_all")}</Link>} testId="card-bookings">
+          <div className="stats">
+            <Stat label={t("dashboard.bookings_open")} value={formatNumber(d.bookings.in_progress, lng)} />
+            <Stat label={t("dashboard.bookings_confirmed")} value={formatNumber(d.bookings.confirmed, lng)} tone="good" />
+            <Stat label={t("dashboard.rooms_unconfirmed")} value={formatNumber(d.bookings.rooms_unconfirmed, lng)} tone={d.bookings.rooms_unconfirmed > 0 ? "warn" : undefined} />
+            <Stat label={t("dashboard.rooms_unnamed")} value={formatNumber(d.bookings.rooms_unnamed, lng)} tone={d.bookings.rooms_unnamed > 0 ? "warn" : undefined} />
+          </div>
+          <h3>{t("dashboard.rooming_due")}</h3>
+          {d.bookings.rooming_due.length === 0 ? (
+            <p className="muted">{t("dashboard.no_rooming_due")}</p>
+          ) : (
+            <ul className="simple-list">
+              {d.bookings.rooming_due.map((b) => (
+                <li key={b.id}>
+                  <div>
+                    <Link className="cell-primary" to={`/bookings/${b.id}`}>
+                      {b.label} · {b.company}
+                    </Link>
+                    <div className="muted small">
+                      {b.event && <><bdi>{b.event}</bdi> · </>}
+                      {t("bookings.of_rooms", { done: b.rooms_named, total: b.rooms_total })}
+                    </div>
+                  </div>
+                  <DueDate date={b.rooming_due} lng={lng} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
       )}
 
       {(d.quotes || d.inventory) && (

@@ -81,6 +81,11 @@ export function QuotesTable({ quotes, showDeal = false }: { quotes: Quote[]; sho
               <td>
                 <QuoteStatusBadge status={q.status} /> <MarginBadge band={q.margin_band} />
                 {q.can_approve && <div className="small text-warn">{t("quotes.needs_you")}</div>}
+                {q.booking_id && (
+                  <div className="small">
+                    <Link to={`/bookings/${q.booking_id}`}>{t("bookings.deal_booking")}</Link>
+                  </div>
+                )}
               </td>
               <td className="num">{formatMoney(q.total, q.currency, lng)}</td>
               <td>{q.owner.full_name}</td>

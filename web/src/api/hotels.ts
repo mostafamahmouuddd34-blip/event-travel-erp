@@ -106,6 +106,7 @@ export interface QuoteLine {
 }
 
 export interface Quote {
+  booking_id: string | null;
   id: string;
   number: number;
   version: number;

@@ -136,6 +136,23 @@ export interface Dashboard {
     accepted_this_month: number;
     waiting_for_me: number;
   };
+  bookings?: {
+    scope: Scope;
+    in_progress: number;
+    confirmed: number;
+    rooms_unconfirmed: number;
+    rooms_unnamed: number;
+    rooming_due: {
+      id: string;
+      number: number;
+      label: string;
+      company: string;
+      event: string | null;
+      rooming_due: string;
+      rooms_total: number;
+      rooms_named: number;
+    }[];
+  };
 }
 
 export interface ListResponse<T> {

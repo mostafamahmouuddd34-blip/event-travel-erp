@@ -23,6 +23,8 @@ const apiErrorCodes = [
   "rooms_below_sold", "block_in_use", "invalid_hotel", "invalid_block", "fx_missing",
   "not_enough_rooms", "deal_has_no_event", "deal_closed", "quote_locked", "invalid_status",
   "quote_empty", "self_approval", "currency_locked", "base_currency",
+  "rooms_unconfirmed", "names_missing", "room_full", "rooms_in_use", "stay_not_over", "booking_locked",
+  "too_many_guests", "invalid_row",
 ];
 
 const seededRoles = [
