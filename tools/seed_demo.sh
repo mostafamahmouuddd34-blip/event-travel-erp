@@ -32,6 +32,7 @@ create kevin.lee "Kevin Lee" leads en "" '["researcher"]' >/dev/null
 create mona.adel "منى عادل" hotels ar "" '["sourcing_officer"]' >/dev/null
 create james.carter "James Carter" pricing en "" '["pricing_analyst"]' >/dev/null
 create youssef.samir "يوسف سمير" operations ar "" '["operations_agent"]' >/dev/null
+create hala.mansour "هالة منصور" finance ar "" '["finance_manager"]' >/dev/null
 echo "Demo team created under @$DOMAIN"
 
 # --- Sample sales data (all company and event names are fictional) ---------------------------
@@ -107,3 +108,59 @@ send "$omar" PATCH "/opportunities/$o2" "$(jq -n --arg d "$(day '+35 days')" '{s
 send "$daniel" PATCH "/opportunities/$o3" '{"stage":"won"}' >/dev/null
 send "$daniel" PATCH "/opportunities/$o4" '{"stage":"lost","lost_reason":"Budget moved to next year"}' >/dev/null
 echo "Sample events, leads, clients and deals created"
+
+# --- Hotels, room blocks, pricing and quotes (all hotel names are fictional) -----------------
+sourcing="$(signin mona.adel)"
+pricing="$(signin james.carter)"
+hotel() {  # name city country stars contact -> id
+  send "$sourcing" POST /hotels "$(jq -n --arg n "$1" --arg c "$2" --arg k "$3" --argjson s "$4" --arg p "$5" \
+    '{name:$n, city:$c, country:$k, stars:$s, contact_name:$p}')" | jq -r .id
+}
+block() {  # hotel event room-type rooms check-in-offset check-out-offset net currency release-offset attrition status km -> id
+  send "$sourcing" POST /room-blocks "$(jq -n --arg h "$1" --arg e "$2" --arg t "$3" --argjson r "$4" \
+    --arg ci "$(day "$5")" --arg co "$(day "$6")" --arg n "$7" --arg c "$8" --arg rel "$(day "$9")" \
+    --argjson a "${10}" --arg st "${11}" --arg km "${12}" \
+    '{hotel_id:$h, event_id:$e, room_type:$t, rooms:$r, check_in:$ci, check_out:$co, net_rate:$n,
+      currency:$c, release_date:$rel, attrition_pct:$a, status:$st, distance_km:$km, breakfast:true,
+      cancellation_terms:"Free cancellation until the release date; 80% of unsold rooms below the allowance after it."}')" | jq -r .id
+}
+h1="$(hotel "Creekside Grand Hotel" Dubai AE 5 "Rania Saleh")"
+h2="$(hotel "Marina Pearl Hotel" Dubai AE 4 "Imran Qureshi")"
+h3="$(hotel "Al Waha Suites" Dubai AE 4 "Khalid Nasser")"
+h4="$(hotel "Najd Plaza Hotel" Riyadh SA 4 "Abdullah Al-Qahtani")"
+h5="$(hotel "Spree Garden Hotel" Berlin DE 4 "Jana Fischer")"
+
+send "$pricing" PUT /pricing/fx '{"currency":"AED","usd_rate":"0.27229"}' >/dev/null
+send "$pricing" PUT /pricing/fx '{"currency":"SAR","usd_rate":"0.26667"}' >/dev/null
+send "$pricing" PUT /pricing/fx '{"currency":"EUR","usd_rate":"1.08"}' >/dev/null
+send "$pricing" PUT /pricing/rules "$(jq -n --arg e "$ev_health" '{event_id:$e, markup_pct:"18", floor_pct:"10", discount_limit_pct:"5"}')" >/dev/null
+
+b1="$(block "$h1" "$ev_health" "Deluxe king" 60 "+74 days" "+77 days" 780 AED "+20 days" 20 contracted 1.2)"
+b2="$(block "$h2" "$ev_health" "Superior double" 40 "+74 days" "+77 days" 560 AED "+40 days" 15 contracted 3.5)"
+block "$h3" "$ev_food" "One-bedroom suite" 30 "+99 days" "+103 days" 690 AED "+60 days" 10 tentative 2.0 >/dev/null
+b4="$(block "$h4" "$ev_build" "Executive double" 70 "+149 days" "+152 days" 640 SAR "+100 days" 20 contracted 0.8)"
+block "$h5" "$ev_travel" "Classic double" 50 "+119 days" "+123 days" 145 EUR "+80 days" 20 contracted 4.1 >/dev/null
+
+quote() {  # token opportunity -> id
+  send "$1" POST /quotes "$(jq -n --arg o "$2" '{opportunity_id:$o, currency:"USD"}')" | jq -r .id
+}
+line() {  # token quote json
+  send "$1" POST "/quotes/$2/lines" "$3" >/dev/null
+}
+# Northwind Medical: rooms in two hotels plus services, 7% off: waits for the sales manager.
+q1="$(quote "$omar" "$o1")"
+line "$omar" "$q1" "$(jq -n --arg b "$b1" '{kind:"room", room_block_id:$b, quantity:25}')"
+line "$omar" "$q1" "$(jq -n --arg b "$b2" '{kind:"room", room_block_id:$b, quantity:15}')"
+line "$omar" "$q1" '{"kind":"transfer","description":"Airport transfers, both ways","quantity":40,"unit_cost":"28","unit_price":"45"}'
+line "$omar" "$q1" '{"kind":"pass","description":"Exhibition visitor pass, 3 days","quantity":40,"unit_cost":"60","unit_price":"75"}'
+send "$omar" PATCH "/quotes/$q1" "$(jq -n --arg d "$(day '+14 days')" '{discount_pct:"7", valid_until:$d, notes:"Rates include breakfast and city tax."}')" >/dev/null
+send "$omar" POST "/quotes/$q1/submit" '{}' >/dev/null
+
+# Desert Steel: within the rules, sent and accepted, so the deal is won and rooms are sold.
+q2="$(quote "$omar" "$o2")"
+line "$omar" "$q2" "$(jq -n --arg b "$b4" '{kind:"room", room_block_id:$b, quantity:45}')"
+line "$omar" "$q2" '{"kind":"meeting","description":"Meeting room, half day","quantity":2,"unit_cost":"400","unit_price":"650"}'
+send "$omar" POST "/quotes/$q2/submit" '{}' >/dev/null
+send "$omar" POST "/quotes/$q2/send" '{}' >/dev/null
+send "$omar" POST "/quotes/$q2/accept" '{}' >/dev/null
+echo "Sample hotels, room blocks, pricing and quotes created"

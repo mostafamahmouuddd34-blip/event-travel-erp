@@ -224,7 +224,7 @@ export function QuoteDetailPage() {
           </dl>
           <div className="no-print">
             {seesCost && q.cost_total !== undefined && (
-              <dl className="facts" data-testid="quote-cost">
+              <dl className="facts totals" data-testid="quote-cost">
                 <dt>{t("quotes.cost")}</dt>
                 <dd>{money(q.cost_total)}</dd>
                 <dt>{t("quotes.margin")}</dt>
@@ -236,7 +236,7 @@ export function QuoteDetailPage() {
             <p className="muted small">
               {t("quotes.rules_note", { floor: Number(q.floor_pct), limit: Number(q.discount_limit_pct) })}
             </p>
-            <dl className="facts">
+            <dl className="facts totals">
               <dt>{t("pipeline.owner")}</dt>
               <dd>{q.owner.full_name}</dd>
               {q.submitted_at && (

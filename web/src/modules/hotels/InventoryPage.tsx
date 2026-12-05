@@ -62,7 +62,7 @@ export function InventoryPage() {
           <Stat label={t("inventory.sold")} value={formatNumber(sum((b) => b.sold), lng)} tone="good" />
           <Stat label={t("inventory.held")} value={formatNumber(sum((b) => b.held), lng)} />
           <Stat label={t("inventory.at_risk")} value={formatNumber(sum((b) => b.at_risk), lng)} tone={sum((b) => b.at_risk) > 0 ? "warn" : undefined} />
-          {seesCost && <Stat label={t("inventory.exposure")} value={formatTotals(exposure, lng)} tone={Object.keys(exposure).length ? "warn" : undefined} />}
+          {seesCost && <Stat wide label={t("inventory.exposure")} value={formatTotals(exposure, lng)} tone={Object.keys(exposure).length ? "warn" : undefined} />}
         </div>
         <p className="muted small">{t("inventory.explain")}</p>
       </Card>

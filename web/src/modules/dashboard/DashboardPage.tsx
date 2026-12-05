@@ -173,7 +173,7 @@ export function DashboardPage() {
                 <Stat label={t("inventory.sold")} value={formatNumber(d.inventory.sold, lng)} tone="good" />
                 <Stat label={t("inventory.at_risk")} value={formatNumber(d.inventory.at_risk, lng)} tone={d.inventory.at_risk > 0 ? "warn" : undefined} />
                 {d.inventory.exposure_totals && (
-                  <Stat label={t("inventory.exposure")} value={formatTotals(d.inventory.exposure_totals, lng)} tone={Object.keys(d.inventory.exposure_totals).length ? "warn" : undefined} />
+                  <Stat wide label={t("inventory.exposure")} value={formatTotals(d.inventory.exposure_totals, lng)} tone={Object.keys(d.inventory.exposure_totals).length ? "warn" : undefined} />
                 )}
               </div>
               <h3>{t("dashboard.releasing_soon")}</h3>

@@ -88,9 +88,9 @@ export function Card({
   );
 }
 
-export function Stat({ label, value, tone }: { label: string; value: ReactNode; tone?: "warn" | "good" }) {
+export function Stat({ label, value, tone, wide }: { label: string; value: ReactNode; tone?: "warn" | "good"; wide?: boolean }) {
   return (
-    <div className={`stat ${tone ? `stat-${tone}` : ""}`}>
+    <div className={`stat ${tone ? `stat-${tone}` : ""} ${wide ? "stat-wide" : ""}`}>
       <span className="stat-value">{value}</span>
       <span className="stat-label">{label}</span>
     </div>
