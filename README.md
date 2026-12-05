@@ -7,7 +7,7 @@ sourcing, B2B pricing, CRM, sales pipeline, packages, booking operations, financ
 The business design (modules, roles, workflows, dashboards, requirements, build plan) lives in
 the project's design document. This repository holds the system itself.
 
-## Status: Phase 3 (hotels, pricing and quotes)
+## Status: Phase 4 (bookings)
 
 | Area | State |
 | --- | --- |
@@ -28,7 +28,9 @@ the project's design document. This repository holds the system itself.
 | Hotels and room blocks with pickup, release dates and attrition exposure | Done |
 | Pricing rules (markup, margin floor, discount limit) and exchange rates | Done |
 | Quotes from contracted rooms and services, approvals, versions, printable proposal | Done |
-| Bookings: rooming lists, confirmations, vouchers | Next |
+| Bookings opened from accepted quotes: hotel confirmations, rooming lists, CSV for hotels, vouchers | Done |
+| Rooming lists pasted from a spreadsheet and seated in rooms automatically | Done |
+| Finance: client invoices, payments, supplier payables | Next |
 | Spreadsheet import (Excel / Google Sheets) | Next |
 | Single sign-on and multi-factor authentication | Planned |
 

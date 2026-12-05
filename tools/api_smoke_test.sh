@@ -358,6 +358,8 @@ ROOM_ID="$(jq -r '.rooms[0].id' <<<"$BODY")"
 call GET "/api/v1/bookings/$BK_ID" "$S2";      expect "colleague cannot see it" 404
 call PATCH "/api/v1/bookings/$BK_ID" "$S1" '{"notes":"x"}'; expect "sales cannot change bookings" 403
 call GET "/api/v1/bookings?q=Sales+Exec" "$OPS"; expect "operations list bookings" 200
+call GET "/api/v1/assignees?module=bookings" "$OPS"; expect "operations staff to hand bookings to" 200
+check "the agent is listed" "[.data[].id] | index(\"$OPS_ID\") != null"
 call PATCH "/api/v1/bookings/$BK_ID" "$OPS" "{\"assignee_id\":\"$OPS_ID\"}"; expect "operations take the booking" 200
 check "assigned" ".assignee.id == \"$OPS_ID\""
 call PATCH "/api/v1/bookings/$BK_ID" "$OPS" "{\"assignee_id\":\"$S1_ID\"}"; expect "only operations staff can be assigned" 400

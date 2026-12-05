@@ -45,6 +45,17 @@ maintain the event calendar (`events.write`).
 Helper functions: `rule_for_event(uuid)`, `fx_convert(amount, from, to)` and
 `block_rooms(block, statuses[])` (rooms of a block in quotes of the given statuses).
 
+## Tables (migration 0004, bookings)
+
+| Table | Purpose | Notes |
+| --- | --- | --- |
+| `bookings` | One per accepted quote | `number` from 2001; `status` in_progress / confirmed / completed / cancelled (cancelled needs a reason); `assignee_id` is the operations agent |
+| `booking_rooms` | Rooms taken from each block | Unique per booking and block; `rooms` may drop to 0 (all given back); `occupancy` 1-4; `confirmation_no` and `confirmed_at` from the hotel |
+| `booking_guests` | The rooming list | `booking_room_id` and `room_no` together or not at all; empty `arrival` / `departure` mean the block's dates |
+
+Migration 0004 opens bookings for quotes accepted before it, and redefines `block_rooms` so
+that sold rooms (`'accepted'`) are the rooms in bookings that are not cancelled.
+
 ## Conventions
 
 - Primary keys: UUID for business records (`gen_random_uuid()`), small serials for reference data.
