@@ -462,26 +462,27 @@ expect "a username cannot look like an email" 400
 ADM="$(login "admin.$RUN_ID" "$PW")"
 [[ -n "$ADM" ]] && echo "ok    sign in with a username" || { echo "FAIL  username sign-in: $BODY"; failures=$((failures + 1)); }
 
-call POST /api/v1/roles "$ADM" '{"name":"Visa Desk","description":"Handles visa letters","permissions":{"bookings.read":"all","bookings.write":"all","crm.read":"all"}}'
+call POST /api/v1/roles "$ADM" "{\"name\":\"Visa Desk $RUN_ID\",\"description\":\"Handles visa letters\",\"permissions\":{\"bookings.read\":\"all\",\"bookings.write\":\"all\",\"crm.read\":\"all\"}}"
 expect "administrator creates a role" 201
-check "code made from the name" '.code == "visa_desk" and .is_system == false and .permissions["bookings.write"] == "all"'
-call POST /api/v1/roles "$ADM" '{"name":"Visa Desk"}'; expect "role names are unique" 409
+check "code made from the name" '(.code | startswith("visa_desk")) and .is_system == false and .permissions["bookings.write"] == "all"'
+VISA_ROLE="$(jq -r .code <<<"$BODY")"
+call POST /api/v1/roles "$ADM" "{\"name\":\"visa desk $RUN_ID\"}"; expect "role names are unique" 409
 call POST /api/v1/roles "$ADM" '{"name":"Broken","permissions":{"bookings.read":"everything"}}'; expect "a reach must be own, team, department or all" 400
 call POST /api/v1/roles "$ADM" '{"name":"Ghost","permissions":{"ghost.read":"all"}}'; expect "unknown permissions are refused" 400
-call PATCH /api/v1/roles/visa_desk "$ADM" '{"permissions":{"bookings.read":"all","crm.read":"all"}}'; expect "change what a role allows" 200
+call PATCH "/api/v1/roles/$VISA_ROLE" "$ADM" '{"permissions":{"bookings.read":"all","crm.read":"all"}}'; expect "change what a role allows" 200
 check "permission removed" '.permissions | has("bookings.write") | not'
 call PATCH /api/v1/roles/owner "$ADM" '{"name":"Boss"}'; expect "the Owner role is fixed" 403
 call POST /api/v1/roles "$S1" '{"name":"Sneaky"}'; expect "sales cannot create roles" 403
 
 VISA_EMAIL="visa.$RUN_ID@agency.test"
-call POST /api/v1/users "$ADM" "{\"email\":\"$VISA_EMAIL\",\"full_name\":\"Visa Clerk\",\"password\":\"$PW\",\"department\":\"back_office\",\"roles\":[\"visa_desk\"],\"extra_permissions\":{\"hotels.read\":\"all\"}}"
+call POST /api/v1/users "$ADM" "{\"email\":\"$VISA_EMAIL\",\"full_name\":\"Visa Clerk\",\"password\":\"$PW\",\"department\":\"back_office\",\"roles\":[\"$VISA_ROLE\"],\"extra_permissions\":{\"hotels.read\":\"all\"}}"
 expect "administrator adds an employee with a custom role and an extra permission" 201
 VISA_ID="$(jq -r .id <<<"$BODY")"
-check "extra permission listed" '.extra_permissions["hotels.read"] == "all" and .roles == ["visa_desk"]'
+check "extra permission listed" ".extra_permissions[\"hotels.read\"] == \"all\" and .roles == [\"$VISA_ROLE\"]"
 VISA="$(login "$VISA_EMAIL" "$PW")"
 call GET /api/v1/hotels "$VISA";               expect "the extra permission opens hotels" 200
 call GET /api/v1/leads "$VISA";                expect "nothing else" 403
-call DELETE /api/v1/roles/visa_desk "$ADM";    expect "a role in use cannot be removed" 409
+call DELETE "/api/v1/roles/$VISA_ROLE" "$ADM"; expect "a role in use cannot be removed" 409
 call POST /api/v1/users "$ADM" "{\"email\":\"own.$RUN_ID@agency.test\",\"full_name\":\"X\",\"password\":\"$PW\",\"roles\":[\"owner\"]}"
 expect "only an Owner makes someone an Owner" 403
 OWNER_ID="$(jq -r .id <<<"$(curl -s "$BASE_URL/api/v1/auth/me" -H "authorization: Bearer $OWNER")")"
@@ -501,12 +502,12 @@ call GET /api/v1/auth/me "$VISA"
 check "no longer asked to change it" '.must_change_password == false'
 call PATCH "/api/v1/users/$VISA_ID" "$ADM" '{"is_active":false}'; expect "deactivate an employee" 200
 call PATCH "/api/v1/users/$VISA_ID" "$ADM" '{"is_active":true,"roles":[]}'; expect "reactivate and take the role away" 200
-call DELETE /api/v1/roles/visa_desk "$ADM";    expect "an unused custom role can be removed" 204
+call DELETE "/api/v1/roles/$VISA_ROLE" "$ADM"; expect "an unused custom role can be removed" 204
 call DELETE /api/v1/roles/sales_executive "$ADM"; expect "built-in roles stay" 409
-call GET "/api/v1/audit?entity_type=role&entity_id=visa_desk" "$OWNER"
+call GET "/api/v1/audit?entity_type=role&entity_id=$VISA_ROLE" "$OWNER"
 check "role changes are audited" '([.data[].action] | index("role.create") != null and index("role.update") != null and index("role.delete") != null)'
 
-call POST /api/v1/hotels "$SO" '{"name":"Lakeside Demo Hotel","city":"Chicago","state":"Illinois","postal_code":"60601","country":"US","is_demo":true}'
+call POST /api/v1/hotels "$SO" "{\"name\":\"Lakeside Test Hotel $RUN_ID\",\"city\":\"Chicago\",\"state\":\"Illinois\",\"postal_code\":\"60601\",\"country\":\"US\",\"is_demo\":true}"
 expect "a hotel with a US address" 201
 check "state, postal code and demo flag" '.state == "Illinois" and .postal_code == "60601" and .is_demo == true'
 call GET "/api/v1/hotels?near_city=chicago" "$SO"
