@@ -40,8 +40,10 @@ signin() {
   curl -fsS -X POST "$BASE_URL/api/v1/auth/login" -H 'content-type: application/json' \
     -d "$(jq -n --arg e "$1@$DOMAIN" --arg p "$DEMO_PASSWORD" '{email:$e,password:$p}')" | jq -r .token
 }
-send() {  # token method path json -> response body
-  curl -fsS -X "$2" "$BASE_URL/api/v1$3" -H "authorization: Bearer $1" -H 'content-type: application/json' -d "$4"
+send() {  # token method path [json] -> response body
+  local data=()
+  [[ -n "${4:-}" ]] && data=(-d "$4")
+  curl -fsS -X "$2" "$BASE_URL/api/v1$3" -H "authorization: Bearer $1" -H 'content-type: application/json' "${data[@]}"
 }
 day() { date -u -d "$1" +%F; }
 at() { date -u -d "$1" +%Y-%m-%dT%H:%M:%SZ; }
@@ -164,3 +166,35 @@ send "$omar" POST "/quotes/$q2/submit" '{}' >/dev/null
 send "$omar" POST "/quotes/$q2/send" '{}' >/dev/null
 send "$omar" POST "/quotes/$q2/accept" '{}' >/dev/null
 echo "Sample hotels, room blocks, pricing and quotes created"
+
+# --- Bookings: accepting a quote opened a booking; operations work through it ---------------
+ops="$(signin youssef.samir)"
+ops_id="$(curl -fsS "$BASE_URL/api/v1/auth/me" -H "authorization: Bearer $ops" | jq -r .id)"
+bk2="$(send "$omar" GET "/quotes/$q2" | jq -r .booking_id)"
+room2="$(send "$ops" GET "/bookings/$bk2" | jq -r '.rooms[0].id')"
+send "$ops" PATCH "/bookings/$bk2" "$(jq -n --arg a "$ops_id" '{assignee_id:$a, notes:"Group arrives on the Saudia flight from Jeddah. Hotel asked for names two weeks ahead."}')" >/dev/null
+send "$ops" PATCH "/bookings/$bk2/rooms/$room2" '{"confirmation_no":"NJP-778341"}' >/dev/null
+guests="$(printf '%s\n' \
+  "Faisal Al-Harbi	faisal@desertsteel.test	+966 50 555 0101	SA" "Khalid Al-Otaibi		+966 50 555 0102	SA" \
+  "سلمان الدوسري			SA" "Nora Al-Qahtani	nora@desertsteel.test		SA" "Ahmed Saleh			EG" \
+  "Mohammed Rashed			SA" "Tariq Hamdan			JO" "عبدالله الشهري			SA" "Omar Nasser			SA" \
+  "Yousef Darwish			EG" "Hassan Al-Zahrani			SA" "Majed Al-Shammari			SA" "Rami Haddad			JO" \
+  "Sami Al-Ghamdi			SA" "Bilal Qureshi			PK" "Ibrahim Al-Mutairi			SA" "Ziad Mansour			LB" \
+  "Fahad Al-Subaie			SA" "Waleed Karim			EG" "Adel Al-Harthi			SA" "Nabil Farouk			EG" \
+  "Saad Al-Malki			SA" "Hamza Yousef			JO" "Turki Al-Anazi			SA" "Kareem Fathy			EG" \
+  "Mansour Al-Rasheed			SA" "Jamal Barakat			SY" "Ali Al-Faifi			SA" "Hisham Abdelaziz			EG" "Osama Al-Juhani			SA")"
+send "$ops" POST "/bookings/$bk2/guests/import" "$(jq -n --arg t "$guests" '{text:$t}')" >/dev/null
+send "$ops" POST "/bookings/$bk2/assign" '{}' >/dev/null
+
+# Nile Pharma: a small group for Gulf Health, names due within the week and the hotel not
+# confirmed yet, so it shows up as urgent.
+b6="$(block "$h3" "$ev_health" "Deluxe double" 20 "+74 days" "+77 days" 610 AED "+6 days" 0 contracted 2.0)"
+o5="$(convert "$omar" "$l3" 9800 6 3)"
+q3="$(quote "$omar" "$o5")"
+line "$omar" "$q3" "$(jq -n --arg b "$b6" '{kind:"room", room_block_id:$b, quantity:6}')"
+send "$omar" POST "/quotes/$q3/submit" '{}' >/dev/null
+send "$omar" POST "/quotes/$q3/send" '{}' >/dev/null
+send "$omar" POST "/quotes/$q3/accept" '{}' >/dev/null
+bk3="$(send "$omar" GET "/quotes/$q3" | jq -r .booking_id)"
+send "$ops" POST "/bookings/$bk3/guests/import" "$(jq -n '{text:"Hany Mostafa\thany@nilepharma.test\t+20 100 555 0141\tEG\nDina Samir\t\t\tEG\nKarim Lotfy\t\t\tEG\nMai Ezzat\t\t\tEG\nAmr Gaber\t\t\tEG"}')" >/dev/null
+echo "Sample bookings created"

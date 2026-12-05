@@ -215,15 +215,33 @@ export function BookingDetailPage() {
                         </tr>
                       </thead>
                       <tbody>
-                        {roomsOf(r, guests).map(({ no, guests: inRoom }) => (
-                          <tr key={no} className={inRoom.length === 0 ? "is-empty" : undefined}>
-                            <td className="num">{no}</td>
+                        {collapseEmpty(roomsOf(r, guests)).map((row) =>
+                          "from" in row ? (
+                            <tr key={`empty-${row.from}`} className="is-empty">
+                              <td className="num">
+                                {row.from}–{row.to}
+                              </td>
+                              <td colSpan={editable ? 3 : 2}>
+                                <span className="muted small">{t("bookings.empty_rooms", { count: row.to - row.from + 1 })}</span>
+                                {editable && (
+                                  <>
+                                    {" "}
+                                    <button type="button" className="link-button small" onClick={() => setEditing({ kind: "guest", guest: null, roomId: `${r.id}:${row.from}` })}>
+                                      {t("bookings.add_guest")}
+                                    </button>
+                                  </>
+                                )}
+                              </td>
+                            </tr>
+                          ) : (
+                          <tr key={row.no} className={row.guests.length === 0 ? "is-empty" : undefined}>
+                            <td className="num">{row.no}</td>
                             <td>
-                              {inRoom.length === 0 ? (
+                              {row.guests.length === 0 ? (
                                 <span className="muted small">{t("bookings.empty_room")}</span>
                               ) : (
                                 <ul className="guest-list">
-                                  {inRoom.map((g) => (
+                                  {row.guests.map((g) => (
                                     <li key={g.id}>
                                       <span className="cell-primary"><bdi>{g.full_name}</bdi></span>
                                       {g.nationality && <span className="muted small"> · {countryName(g.nationality, lng)}</span>}
@@ -244,11 +262,11 @@ export function BookingDetailPage() {
                               )}
                             </td>
                             <td className="small">
-                              {inRoom.length > 0 && (
+                              {row.guests.length > 0 && (
                                 <bdi>
                                   {formatDateRange(
-                                    inRoom[0].arrival ?? r.room_block.check_in,
-                                    inRoom[0].departure ?? r.room_block.check_out,
+                                    row.guests[0].arrival ?? r.room_block.check_in,
+                                    row.guests[0].departure ?? r.room_block.check_out,
                                     lng,
                                   )}
                                 </bdi>
@@ -256,15 +274,16 @@ export function BookingDetailPage() {
                             </td>
                             {editable && (
                               <td>
-                                {inRoom.length < r.occupancy && (
-                                  <button type="button" className="button button-small button-ghost" onClick={() => setEditing({ kind: "guest", guest: null, roomId: `${r.id}:${no}` })} aria-label={t("bookings.add_to_room", { no })}>
+                                {row.guests.length < r.occupancy && (
+                                  <button type="button" className="button button-small button-ghost" onClick={() => setEditing({ kind: "guest", guest: null, roomId: `${r.id}:${row.no}` })} aria-label={t("bookings.add_to_room", { no: row.no })}>
                                     +
                                   </button>
                                 )}
                               </td>
                             )}
                           </tr>
-                        ))}
+                          ),
+                        )}
                       </tbody>
                     </table>
                   </div>
@@ -369,6 +388,26 @@ export function BookingDetailPage() {
       </Dialog>
     </div>
   );
+}
+
+// Runs of three or more empty rooms are shown as one row, so a large group with few names
+// yet stays readable.
+type RoomRow = { no: number; guests: Guest[] } | { from: number; to: number };
+function collapseEmpty(rows: { no: number; guests: Guest[] }[]): RoomRow[] {
+  const out: RoomRow[] = [];
+  let i = 0;
+  while (i < rows.length) {
+    let j = i;
+    while (j < rows.length && rows[j].guests.length === 0) j++;
+    if (j - i >= 3) {
+      out.push({ from: rows[i].no, to: rows[j - 1].no });
+      i = j;
+    } else {
+      out.push(rows[i]);
+      i++;
+    }
+  }
+  return out;
 }
 
 function FormButtons({ busy, onCancel, label }: { busy: boolean; onCancel: () => void; label: string }) {

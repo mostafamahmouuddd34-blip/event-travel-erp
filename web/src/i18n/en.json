@@ -936,6 +936,7 @@
     "booked_by": "Booked for",
     "voucher_foot": "Please show this voucher at check-in. Rooms are paid by the agency; extras are paid at the hotel.",
     "deal_booking": "Booking",
-    "open_booking": "Open booking {{label}}"
+    "open_booking": "Open booking {{label}}",
+    "empty_rooms": "{{count}} empty rooms"
   }
 }
