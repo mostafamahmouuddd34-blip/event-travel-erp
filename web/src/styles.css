@@ -367,3 +367,64 @@ html[dir="rtl"] .ltr-value { text-align: right; }
   .grid.detail-grid { display: block; }
   a { color: inherit; text-decoration: none; }
 }
+
+/* ---- Phase 4: bookings ------------------------------------------------------------------ */
+.stack { display: grid; gap: 1rem; align-content: start; min-inline-size: 0; }
+.link-button {
+  background: none; border: 0; padding: 0; color: var(--primary); cursor: pointer; font: inherit;
+  text-decoration: underline; text-underline-offset: 2px;
+}
+.link-button:disabled { color: var(--text-muted); cursor: default; }
+.link-button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+.progress { min-inline-size: 7.5rem; }
+.progress-track {
+  display: flex; block-size: 0.45rem; border-radius: 999px; background: var(--surface-2);
+  border: 1px solid var(--border); overflow: hidden; margin-block-end: 0.2rem;
+}
+.progress-fill { background: var(--warn); }
+.progress-fill.is-done { background: var(--good); }
+
+.room-sets { list-style: none; margin: 0; padding: 0; display: grid; gap: 1rem; }
+.room-set + .room-set { border-block-start: 1px solid var(--border); padding-block-start: 1rem; }
+.room-set-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem; margin-block-end: 0.6rem; }
+.facts.compact { gap: 0.3rem 1rem; font-size: 0.94rem; }
+
+.unassigned { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+.rooming-set + .rooming-set { margin-block-start: 1.25rem; }
+.rooming-set-title { font-size: 1rem; margin: 0 0 0.4rem; }
+.rooming-table td { vertical-align: top; }
+.rooming-table tr.is-empty td { background: color-mix(in srgb, var(--warn-soft) 55%, transparent); }
+.rooming-table th.num, .rooming-table td.num { inline-size: 3.5rem; }
+.guest-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.35rem; }
+.guest-actions { display: inline-flex; gap: 0.6rem; margin-inline-start: 0.6rem; font-size: 0.85rem; }
+
+/* Vouchers: one card per room on screen, one page per room on paper. */
+.vouchers { display: grid; gap: 1.25rem; }
+.voucher {
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 1.5rem; box-shadow: var(--shadow); max-inline-size: 52rem;
+}
+.voucher-head {
+  display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap;
+  border-block-end: 3px solid var(--primary); padding-block-end: 0.9rem; margin-block-end: 1rem;
+}
+.voucher-head h2 { margin: 0.15rem 0 0; font-size: 1.5rem; }
+.voucher-brand { color: var(--primary); font-weight: 700; letter-spacing: 0.01em; }
+.voucher-ref { display: grid; justify-items: end; text-align: end; }
+.voucher-ref strong { font-family: var(--mono); font-size: 1.35rem; }
+.voucher-hotel h3 { margin: 0; font-size: 1.2rem; }
+.voucher-hotel p { margin: 0.2rem 0 1rem; }
+.voucher-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 0.9rem 1.25rem; margin: 0; }
+.voucher-facts dt { color: var(--text-muted); font-size: 0.85rem; }
+.voucher-facts dd { margin: 0.15rem 0 0; font-weight: 600; min-inline-size: 0; overflow-wrap: anywhere; }
+.voucher-note { margin: 1rem 0 0; padding: 0.6rem 0.8rem; background: var(--surface-2); border-radius: 8px; }
+.voucher-foot { margin-block-start: 1.25rem; border-block-start: 1px dashed var(--border); padding-block-start: 0.7rem; }
+
+@media print {
+  .vouchers { display: block; }
+  .voucher { box-shadow: none; border: 1px solid #999; max-inline-size: none; break-after: page; margin-block-end: 0; }
+  .voucher:last-child { break-after: auto; }
+  .voucher-head { border-block-end-color: #000; }
+  .voucher-brand { color: #000; }
+}

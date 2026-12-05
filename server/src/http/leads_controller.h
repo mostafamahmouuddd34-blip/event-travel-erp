@@ -24,7 +24,7 @@ class LeadsController : public drogon::HttpController<LeadsController> {
     drogon::Task<drogon::HttpResponsePtr> update(drogon::HttpRequestPtr req, std::string id);
     drogon::Task<drogon::HttpResponsePtr> assign(drogon::HttpRequestPtr req, std::string id);
     drogon::Task<drogon::HttpResponsePtr> convert(drogon::HttpRequestPtr req, std::string id);
-    // People the caller may hand work to: GET /assignees?module=leads|crm|pipeline
+    // People the caller may hand work to: GET /assignees?module=leads|crm|pipeline|bookings
     drogon::Task<drogon::HttpResponsePtr> assignees(drogon::HttpRequestPtr req);
 };
 

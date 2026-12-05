@@ -21,6 +21,9 @@ import { InventoryPage } from "./modules/hotels/InventoryPage";
 import { PricingPage } from "./modules/pricing/PricingPage";
 import { QuotesPage } from "./modules/quotes/QuotesPage";
 import { QuoteDetailPage } from "./modules/quotes/QuoteDetailPage";
+import { BookingsPage } from "./modules/bookings/BookingsPage";
+import { BookingDetailPage } from "./modules/bookings/BookingDetailPage";
+import { VouchersPage } from "./modules/bookings/VouchersPage";
 
 // Each module owns its folder under src/modules and is guarded by the same permission key
 // the API checks.
@@ -45,6 +48,9 @@ export function App() {
         <Route path="pipeline/:id" element={<RequireAuth permission="pipeline.read"><OpportunityDetailPage /></RequireAuth>} />
         <Route path="quotes" element={<RequireAuth permission="packages.read"><QuotesPage /></RequireAuth>} />
         <Route path="quotes/:id" element={<RequireAuth permission="packages.read"><QuoteDetailPage /></RequireAuth>} />
+        <Route path="bookings" element={<RequireAuth permission="bookings.read"><BookingsPage /></RequireAuth>} />
+        <Route path="bookings/:id" element={<RequireAuth permission="bookings.read"><BookingDetailPage /></RequireAuth>} />
+        <Route path="bookings/:id/vouchers" element={<RequireAuth permission="bookings.read"><VouchersPage /></RequireAuth>} />
         <Route path="hotels" element={<RequireAuth permission="hotels.read"><HotelsPage /></RequireAuth>} />
         <Route path="hotels/:id" element={<RequireAuth permission="hotels.read"><HotelDetailPage /></RequireAuth>} />
         <Route path="inventory" element={<RequireAuth permission="hotels.read"><InventoryPage /></RequireAuth>} />

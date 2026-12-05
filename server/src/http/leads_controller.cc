@@ -342,8 +342,11 @@ drogon::Task<drogon::HttpResponsePtr> LeadsController::assignees(drogon::HttpReq
     } else if (module == "pipeline") {
         holds = "pipeline.write";
         reach = ctx->require("pipeline.write");
+    } else if (module == "bookings") {
+        holds = "bookings.write";
+        reach = ctx->require("bookings.write");
     } else {
-        throw ApiError::badRequest("invalid_field", "module must be leads, crm or pipeline");
+        throw ApiError::badRequest("invalid_field", "module must be leads, crm, pipeline or bookings");
     }
     // Without assign rights the only possible owner is yourself.
     const auto a = scopeArgs(*ctx, reach == Scope::None ? Scope::Own : reach);

@@ -23,6 +23,7 @@ export function AppShell() {
     { to: "/companies", label: t("nav.companies"), icon: "▣", permission: "crm.read" },
     { to: "/pipeline", label: t("nav.pipeline"), icon: "▤", permission: "pipeline.read" },
     { to: "/quotes", label: t("nav.quotes"), icon: "❏", permission: "packages.read" },
+    { to: "/bookings", label: t("nav.bookings"), icon: "✓", permission: "bookings.read" },
     { to: "/hotels", label: t("nav.hotels"), icon: "⌂", permission: "hotels.read" },
     { to: "/pricing", label: t("nav.pricing"), icon: "%", permission: "pricing.read" },
     { to: "/staff", label: t("nav.users"), icon: "◎", permission: "users.read" },

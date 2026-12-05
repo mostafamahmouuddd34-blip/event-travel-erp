@@ -197,7 +197,7 @@ export const leadsApi = {
       `/leads/${id(leadId)}/convert`,
       { method: "POST", body: input },
     ),
-  assignees: (module: "leads" | "crm" | "pipeline") => list<Assignee>("/assignees", { module }),
+  assignees: (module: "leads" | "crm" | "pipeline" | "bookings") => list<Assignee>("/assignees", { module }),
 };
 
 export const pipelineApi = {
