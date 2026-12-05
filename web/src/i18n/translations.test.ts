@@ -19,6 +19,10 @@ const apiErrorCodes = [
   // Phase 2: events, leads, CRM and pipeline
   "invalid_dates", "reason_required", "use_convert", "lead_converted", "lead_disqualified",
   "company_exists", "invalid_owner", "invalid_contact", "invalid_event", "too_long",
+  // Phase 3: hotels, pricing and quotes
+  "rooms_below_sold", "block_in_use", "invalid_hotel", "invalid_block", "fx_missing",
+  "not_enough_rooms", "deal_has_no_event", "deal_closed", "quote_locked", "invalid_status",
+  "quote_empty", "self_approval", "currency_locked", "base_currency",
 ];
 
 const seededRoles = [
